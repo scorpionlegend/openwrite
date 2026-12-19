@@ -5,8 +5,19 @@
 //! a [`Selection`] pairs two positions to represent a caret or a range.
 
 mod edit;
+mod navigation;
 mod position;
 mod selection;
 
+use crate::errors::Error;
+
+pub use navigation::Movement;
 pub use position::Position;
 pub use selection::{Selection, SelectionDirection};
+
+pub(crate) fn invalid_position(position: Position) -> Error {
+    Error::InvalidPosition {
+        block: position.block(),
+        offset: position.offset(),
+    }
+}

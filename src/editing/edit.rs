@@ -5,7 +5,7 @@
 //! edits never split a multi-byte character.
 
 use crate::document::{Block, Document, Paragraph};
-use crate::editing::{Position, Selection};
+use crate::editing::{Position, Selection, invalid_position};
 use crate::errors::{Error, Result};
 use crate::formatting::CharacterFormat;
 
@@ -172,13 +172,6 @@ impl Document {
         }
 
         self.delete_range(selection.start(), selection.end())
-    }
-}
-
-fn invalid_position(position: Position) -> Error {
-    Error::InvalidPosition {
-        block: position.block(),
-        offset: position.offset(),
     }
 }
 

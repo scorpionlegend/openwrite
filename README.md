@@ -28,6 +28,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Paragraph formatting: alignment, spacing before/after, line spacing, indentation, bulleted/numbered lists
 - Bounds-checked structural edits (insert/remove blocks, access paragraphs)
 - Cursor and selection positions (`Position`, `Selection`) with UTF-8 boundary checks and clamping
+- Word and paragraph navigation with Unicode word boundaries
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
@@ -108,6 +109,7 @@ OpenWrite keeps its dependency set small:
 - [`serde`](https://crates.io/crates/serde) with `derive` for the document data model
 - [`serde_json`](https://crates.io/crates/serde_json) for the versioned JSON format
 - [`thiserror`](https://crates.io/crates/thiserror) for error types
+- [`unicode-segmentation`](https://crates.io/crates/unicode-segmentation) for Unicode word boundaries
 
 Later phases will evaluate established Rust libraries for Unicode segmentation, font discovery, shaping and layout rather than reimplementing them.
 
