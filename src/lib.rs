@@ -37,11 +37,13 @@
 #![warn(missing_docs)]
 
 pub mod document;
+pub mod editing;
 pub mod errors;
 pub mod formatting;
 pub mod serialization;
 
 pub use document::{Block, Document, DocumentMetadata, Inline, Limits, Paragraph, TextRun};
+pub use editing::{Position, Selection, SelectionDirection};
 pub use errors::{Error, Result};
 pub use formatting::{
     CharacterFormat, Color, LineSpacing, ListFormat, ListKind, ParagraphFormat, TextAlignment,

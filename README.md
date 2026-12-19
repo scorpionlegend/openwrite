@@ -11,7 +11,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Project foundation and core document model | Done |
-| 2 | Text editing, cursor, selection, undo/redo | Planned |
+| 2 | Text editing, cursor, selection, undo/redo | In progress |
 | 3 | Formatting and typography | Planned |
 | 4 | Document layout and rendering interfaces | Planned |
 | 5 | Images and media | Planned |
@@ -27,12 +27,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Character formatting: bold, italic, underline, strikethrough, font family, font size, color, highlight
 - Paragraph formatting: alignment, spacing before/after, line spacing, indentation, bulleted/numbered lists
 - Bounds-checked structural edits (insert/remove blocks, access paragraphs)
+- Cursor and selection positions (`Position`, `Selection`) with UTF-8 boundary checks and clamping
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
-- Cursor, selection and fine-grained text editing
+- Fine-grained text editing, selection operations and undo/redo
 - Undo/redo
 - Font loading, shaping and text layout
 - Rendering backends

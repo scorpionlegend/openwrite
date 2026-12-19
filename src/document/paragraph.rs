@@ -150,6 +150,38 @@ impl Paragraph {
             .sum()
     }
 
+    /// Whether `offset` is a valid UTF-8 byte boundary in the paragraph text.
+    ///
+    /// The start and end of the text are boundaries. Offsets inside a
+    /// multi-byte character are not.
+    #[must_use]
+    pub fn is_char_boundary(&self, offset: usize) -> bool {
+        let mut remaining = offset;
+        for run in self.content.iter().filter_map(Inline::as_text) {
+            if remaining <= run.text.len() {
+                return run.text.is_char_boundary(remaining);
+            }
+            remaining -= run.text.len();
+        }
+        remaining == 0
+    }
+
+    /// Clamps a byte offset to the paragraph text, rounding down to the
+    /// nearest UTF-8 character boundary.
+    #[must_use]
+    pub fn clamp_text_offset(&self, offset: usize) -> usize {
+        let mut remaining = offset;
+        let mut consumed = 0usize;
+        for run in self.content.iter().filter_map(Inline::as_text) {
+            if remaining <= run.text.len() {
+                return consumed + floor_char_boundary(&run.text, remaining);
+            }
+            remaining -= run.text.len();
+            consumed += run.text.len();
+        }
+        consumed
+    }
+
     /// Appends text with the given formatting.
     ///
     /// If the last run has identical formatting, the text is appended to it
@@ -241,6 +273,16 @@ impl Paragraph {
 
         Ok(text_bytes)
     }
+}
+
+fn floor_char_boundary(text: &str, mut index: usize) -> usize {
+    if index >= text.len() {
+        return text.len();
+    }
+    while index > 0 && !text.is_char_boundary(index) {
+        index -= 1;
+    }
+    index
 }
 
 #[cfg(test)]
@@ -340,5 +382,35 @@ mod tests {
             .push_text("héllo", CharacterFormat::default())
             .unwrap();
         assert_eq!(paragraph.text_len_bytes(), 6);
+    }
+
+    #[test]
+    fn char_boundaries_span_runs() {
+        let mut paragraph = Paragraph::new();
+        paragraph
+            .push_text("a", CharacterFormat::default())
+            .unwrap();
+        paragraph
+            .push_text("é", CharacterFormat::default().with_bold(true))
+            .unwrap();
+
+        assert!(paragraph.is_char_boundary(0));
+        assert!(paragraph.is_char_boundary(1));
+        assert!(!paragraph.is_char_boundary(2));
+        assert!(paragraph.is_char_boundary(3));
+        assert!(!paragraph.is_char_boundary(4));
+    }
+
+    #[test]
+    fn clamp_text_offset_rounds_down() {
+        let mut paragraph = Paragraph::new();
+        paragraph
+            .push_text("aé", CharacterFormat::default())
+            .unwrap();
+
+        assert_eq!(paragraph.clamp_text_offset(0), 0);
+        assert_eq!(paragraph.clamp_text_offset(2), 1);
+        assert_eq!(paragraph.clamp_text_offset(3), 3);
+        assert_eq!(paragraph.clamp_text_offset(99), 3);
     }
 }
