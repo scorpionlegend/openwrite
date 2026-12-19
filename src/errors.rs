@@ -1,0 +1,47 @@
+//! Error types shared across the engine.
+
+use thiserror::Error;
+
+/// Result type used throughout OpenWrite.
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Errors produced by OpenWrite operations.
+///
+/// The enum is non-exhaustive so later subsystems (editing, HTML import,
+/// rendering) can add variants without breaking downstream matches.
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// The document is structurally invalid or contains invalid formatting.
+    #[error("invalid document: {0}")]
+    InvalidDocument(String),
+
+    /// The document exceeds a configured size or complexity limit.
+    #[error("document exceeds limit: {0}")]
+    LimitExceeded(String),
+
+    /// The serialized input declares an unsupported format marker.
+    #[error("unsupported document format: {0}")]
+    UnsupportedFormat(String),
+
+    /// The serialized input uses an unsupported format version.
+    #[error("unsupported document version: {0}")]
+    UnsupportedVersion(u32),
+
+    /// An index was outside the valid range.
+    #[error("index {index} is out of bounds for length {len}")]
+    IndexOutOfBounds {
+        /// The requested index.
+        index: usize,
+        /// The length of the collection that was indexed.
+        len: usize,
+    },
+
+    /// The block at the given index is not a paragraph.
+    #[error("block at index {0} is not a paragraph")]
+    NotAParagraph(usize),
+
+    /// JSON (de)serialization failed.
+    #[error("JSON error: {0}")]
+    Json(#[from] serde_json::Error),
+}

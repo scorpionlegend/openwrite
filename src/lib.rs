@@ -1,0 +1,49 @@
+//! OpenWrite is a GUI-independent rich-text editing engine written in pure Rust.
+//!
+//! The crate is organised around a small, serialisable document model. Formatting
+//! is stored in the model as data, so any GUI framework can render a document by
+//! reading it, and no GUI framework is required to use the engine.
+//!
+//! # Current state
+//!
+//! Phase 1 (project foundation and core document model) is implemented:
+//!
+//! - [`Document`], [`Block`], [`Paragraph`], [`Inline`] and [`TextRun`]
+//! - character and paragraph formatting data
+//! - structural validation with configurable [`Limits`]
+//! - versioned JSON serialisation
+//!
+//! Editing, typography, layout, media, HTML and rendering are planned in later
+//! phases. See the project README for the roadmap.
+//!
+//! # Example
+//!
+//! ```
+//! use openwrite::{CharacterFormat, Document, Paragraph};
+//!
+//! # fn main() -> openwrite::Result<()> {
+//! let mut document = Document::new();
+//! let mut paragraph = Paragraph::new();
+//! paragraph.push_text("Hello, ", CharacterFormat::default())?;
+//! paragraph.push_text("world", CharacterFormat::default().with_bold(true))?;
+//! document.push_paragraph(paragraph)?;
+//!
+//! assert_eq!(document.plain_text(), "Hello, world");
+//! # Ok(())
+//! # }
+//! ```
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod document;
+pub mod errors;
+pub mod formatting;
+pub mod serialization;
+
+pub use document::{Block, Document, DocumentMetadata, Inline, Limits, Paragraph, TextRun};
+pub use errors::{Error, Result};
+pub use formatting::{
+    CharacterFormat, Color, LineSpacing, ListFormat, ListKind, ParagraphFormat, TextAlignment,
+};
+pub use serialization::json::{from_json, to_json, to_json_pretty};
