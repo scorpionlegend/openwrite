@@ -4,6 +4,7 @@
 //! [`Position`] names a block and a UTF-8 byte offset inside that block's text;
 //! a [`Selection`] pairs two positions to represent a caret or a range.
 
+mod clipboard;
 mod edit;
 mod navigation;
 mod position;
@@ -11,6 +12,7 @@ mod selection;
 
 use crate::errors::Error;
 
+pub use clipboard::ClipboardContent;
 pub use navigation::Movement;
 pub use position::Position;
 pub use selection::{Selection, SelectionDirection};

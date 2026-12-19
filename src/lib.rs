@@ -43,7 +43,7 @@ pub mod formatting;
 pub mod serialization;
 
 pub use document::{Block, Document, DocumentMetadata, Inline, Limits, Paragraph, TextRun};
-pub use editing::{Movement, Position, Selection, SelectionDirection};
+pub use editing::{ClipboardContent, Movement, Position, Selection, SelectionDirection};
 pub use errors::{Error, Result};
 pub use formatting::{
     CharacterFormat, Color, LineSpacing, ListFormat, ListKind, ParagraphFormat, TextAlignment,

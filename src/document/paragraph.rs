@@ -392,6 +392,37 @@ impl Paragraph {
         self.normalize();
     }
 
+    /// Prepends another paragraph's inline content, keeping this paragraph's
+    /// formatting. Adjacent runs with equal formatting are merged.
+    pub fn prepend(&mut self, other: Paragraph) {
+        let mut content = other.content;
+        content.append(&mut self.content);
+        self.content = content;
+        self.normalize();
+    }
+
+    /// Extracts the text between two byte offsets as a new paragraph with the
+    /// same paragraph formatting.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidDocument`] when the range is reversed or out of
+    /// bounds, or when either offset is not a UTF-8 character boundary.
+    pub fn slice(&self, start: usize, end: usize) -> Result<Paragraph> {
+        let len = self.text_len_bytes();
+        if start > end || end > len || !self.is_char_boundary(start) || !self.is_char_boundary(end)
+        {
+            return Err(Error::InvalidDocument(format!(
+                "invalid slice {start}..{end} for paragraph of {len} bytes"
+            )));
+        }
+
+        let mut slice = self.clone();
+        slice.delete_range(end, len)?;
+        slice.delete_range(0, start)?;
+        Ok(slice)
+    }
+
     /// Removes all inline content.
     pub fn clear(&mut self) {
         self.content.clear();
@@ -718,5 +749,55 @@ mod tests {
 
         assert_eq!(first.text(), "foobar!");
         assert_eq!(first.content().len(), 2);
+    }
+
+    #[test]
+    fn prepend_keeps_receiver_format_and_joins_runs() {
+        let mut first = Paragraph::new();
+        first
+            .push_text("world", CharacterFormat::default())
+            .unwrap();
+
+        let mut second = Paragraph::new();
+        second
+            .push_text("hello ", CharacterFormat::default())
+            .unwrap();
+
+        first.prepend(second);
+
+        assert_eq!(first.text(), "hello world");
+        assert_eq!(first.content().len(), 1);
+    }
+
+    #[test]
+    fn slice_extracts_text_and_keeps_formatting() {
+        let mut paragraph = Paragraph::with_format(
+            ParagraphFormat::default().with_alignment(TextAlignment::Center),
+        );
+        paragraph
+            .push_text("abc", CharacterFormat::default())
+            .unwrap();
+        paragraph
+            .push_text("def", CharacterFormat::default().with_bold(true))
+            .unwrap();
+
+        let slice = paragraph.slice(2, 5).unwrap();
+
+        assert_eq!(slice.text(), "cde");
+        assert_eq!(slice.format().alignment, TextAlignment::Center);
+        assert_eq!(slice.content().len(), 2);
+        assert_eq!(paragraph.text(), "abcdef");
+    }
+
+    #[test]
+    fn slice_rejects_invalid_range() {
+        let mut paragraph = Paragraph::new();
+        paragraph
+            .push_text("aé", CharacterFormat::default())
+            .unwrap();
+
+        assert!(paragraph.slice(2, 3).is_err());
+        assert!(paragraph.slice(3, 1).is_err());
+        assert!(paragraph.slice(0, 99).is_err());
     }
 }
