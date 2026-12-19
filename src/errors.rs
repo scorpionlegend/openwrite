@@ -41,6 +41,15 @@ pub enum Error {
     #[error("block at index {0} is not a paragraph")]
     NotAParagraph(usize),
 
+    /// A position does not address a valid location in the document.
+    #[error("position ({block}, {offset}) is not valid in the document")]
+    InvalidPosition {
+        /// Block index of the position.
+        block: usize,
+        /// UTF-8 byte offset of the position.
+        offset: usize,
+    },
+
     /// JSON (de)serialization failed.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
