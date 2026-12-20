@@ -222,11 +222,11 @@ impl Paragraph {
         }
         format.validate()?;
 
-        if let Some(Inline::Text(last)) = self.content.last_mut() {
-            if last.format == format {
-                last.text.push_str(text);
-                return Ok(());
-            }
+        if let Some(Inline::Text(last)) = self.content.last_mut()
+            && last.format == format
+        {
+            last.text.push_str(text);
+            return Ok(());
         }
 
         self.content.push(Inline::Text(TextRun::new(text, format)));

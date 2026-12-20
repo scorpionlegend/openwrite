@@ -170,10 +170,10 @@ impl TextShaper {
                 FontFamily::Cursive,
                 FontFamily::Fantasy,
             ] {
-                if let Some(face) = self.fonts.find(&FontRequest::new(family)) {
-                    if !candidates.contains(&face.id) {
-                        candidates.push(face.id);
-                    }
+                if let Some(face) = self.fonts.find(&FontRequest::new(family))
+                    && !candidates.contains(&face.id)
+                {
+                    candidates.push(face.id);
                 }
             }
             self.resolve_chars(&candidates[processed..], &mut unresolved, &mut resolved);
@@ -197,10 +197,10 @@ impl TextShaper {
         let mut runs: Vec<PendingRun> = Vec::new();
         for (index, cluster) in text.grapheme_indices(true) {
             let mut script = cluster_script(cluster);
-            if matches!(script, Script::Common | Script::Inherited | Script::Unknown) {
-                if let Some(previous) = runs.last() {
-                    script = previous.script;
-                }
+            if matches!(script, Script::Common | Script::Inherited | Script::Unknown)
+                && let Some(previous) = runs.last()
+            {
+                script = previous.script;
             }
             let font = cluster_font(cluster, &resolved, primary);
             let level = level_at(&bidi, index);
@@ -280,10 +280,10 @@ impl TextShaper {
                 TextDirection::LeftToRight => rustybuzz::Direction::LeftToRight,
                 TextDirection::RightToLeft => rustybuzz::Direction::RightToLeft,
             });
-            if let Some(language) = language {
-                if let Ok(language) = language.parse::<rustybuzz::Language>() {
-                    buffer.set_language(language);
-                }
+            if let Some(language) = language
+                && let Ok(language) = language.parse::<rustybuzz::Language>()
+            {
+                buffer.set_language(language);
             }
 
             let output = rustybuzz::shape(&face, &[], buffer);

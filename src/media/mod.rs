@@ -763,23 +763,23 @@ impl MediaBlock {
     pub fn validate(&self) -> Result<()> {
         self.media.validate()?;
         for (name, value) in [("width", self.width_pt), ("height", self.height_pt)] {
-            if let Some(value) = value {
-                if !value.is_finite() || value <= 0.0 {
-                    return Err(Error::InvalidDocument(format!(
-                        "media {name} must be finite and positive"
-                    )));
-                }
+            if let Some(value) = value
+                && (!value.is_finite() || value <= 0.0)
+            {
+                return Err(Error::InvalidDocument(format!(
+                    "media {name} must be finite and positive"
+                )));
             }
         }
         if let Some(animation) = &self.animation {
             animation.validate()?;
         }
-        if let Some(ratio) = self.aspect_ratio {
-            if !ratio.is_finite() || ratio <= 0.0 {
-                return Err(Error::InvalidDocument(
-                    "media aspect ratio must be finite and positive".into(),
-                ));
-            }
+        if let Some(ratio) = self.aspect_ratio
+            && (!ratio.is_finite() || ratio <= 0.0)
+        {
+            return Err(Error::InvalidDocument(
+                "media aspect ratio must be finite and positive".into(),
+            ));
         }
         if let Some(text) = &self.alternative_text {
             if text.len() > 4096 {

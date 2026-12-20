@@ -204,12 +204,12 @@ impl CharacterFormat {
             }
         }
 
-        if let Some(size) = self.font_size_pt {
-            if !size.is_finite() || size <= 0.0 || size > 10_000.0 {
-                return Err(Error::InvalidDocument(
-                    "font size must be finite and between 0 and 10000 points".into(),
-                ));
-            }
+        if let Some(size) = self.font_size_pt
+            && (!size.is_finite() || size <= 0.0 || size > 10_000.0)
+        {
+            return Err(Error::InvalidDocument(
+                "font size must be finite and between 0 and 10000 points".into(),
+            ));
         }
 
         if let Some(url) = &self.hyperlink {

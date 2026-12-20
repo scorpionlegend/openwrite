@@ -18,7 +18,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 6 | HTML import and export | Done |
 | 7 | Advanced customization and animation integration | Done |
 | 8 | GUI demonstration application (optional) | Done |
-| 9 | Documentation, testing, optimization, release | In progress |
+| 9 | Documentation, testing, optimization, release | Done |
 
 ### What works today
 
@@ -111,6 +111,8 @@ cargo run
 ```text
 OpenWrite/
 ├── Cargo.toml
+├── CHANGELOG.md
+├── LICENSE
 ├── README.md
 ├── SECURITY.md
 ├── docs/
@@ -210,4 +212,4 @@ described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-License choice is pending; the project is intended to be open source.
+MIT. See [LICENSE](LICENSE).

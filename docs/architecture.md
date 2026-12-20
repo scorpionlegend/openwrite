@@ -96,6 +96,19 @@ The JSON format is versioned with an envelope:
 
 Future formats (for example a binary format) will live under `serialization` alongside JSON.
 
+## API stability
+
+OpenWrite is pre-1.0 (`0.x`), so minor releases may contain breaking API
+changes. Practices that reduce churn:
+
+- Public enums expected to grow are marked `#[non_exhaustive]`.
+- JSON document and template formats are versioned; unsupported versions are
+  rejected rather than guessed at.
+- Formatting structs are plain data and may gain fields only in a breaking
+  release.
+- The minimum supported Rust version is 1.88 (Rust 2024 and let chains).
+- The crate is `#![forbid(unsafe_code)]`.
+
 ## Errors
 
 A single non-exhaustive `Error` enum with a `Result<T>` alias covers the engine today. Later subsystems can add variants without breaking downstream matches.

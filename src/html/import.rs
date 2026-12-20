@@ -595,11 +595,11 @@ fn apply_paragraph_css(style: Option<&str>, format: &mut ParagraphFormat, font_s
                 }
             }
             "margin" => {
-                if let Some(first) = value.split_whitespace().next() {
-                    if let Some(points) = parse_length_pt(first) {
-                        format.space_before_pt = points;
-                        format.space_after_pt = points;
-                    }
+                if let Some(first) = value.split_whitespace().next()
+                    && let Some(points) = parse_length_pt(first)
+                {
+                    format.space_before_pt = points;
+                    format.space_after_pt = points;
                 }
             }
             "line-height" => {

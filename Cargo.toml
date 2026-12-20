@@ -2,11 +2,16 @@
 name = "openwrite"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
+authors = ["Allen Schoepflin"]
 description = "A GUI-independent rich-text editing engine for Rust"
 readme = "README.md"
+license = "MIT"
+repository = "https://github.com/scorpionlegend/openwrite"
+documentation = "https://docs.rs/openwrite"
 keywords = ["rich-text", "editor", "document", "text"]
 categories = ["text-processing"]
+exclude = ["gui-demo", "fuzz"]
 
 [dependencies]
 ammonia = "4.2"
