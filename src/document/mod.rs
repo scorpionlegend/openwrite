@@ -305,21 +305,26 @@ impl Document {
         Ok(self.blocks.remove(index))
     }
 
-    /// Plain text of the document's paragraphs, separated by newlines.
+    /// Plain text of the document's paragraphs and media descriptions,
+    /// separated by newlines.
     ///
-    /// Media blocks contribute no text.
+    /// Media blocks contribute their alternative text when present.
     #[must_use]
     pub fn plain_text(&self) -> String {
         let mut text = String::new();
         let mut first = true;
         for block in &self.blocks {
-            let Some(paragraph) = block.as_paragraph() else {
+            let content = match block {
+                Block::Paragraph(paragraph) => Some(paragraph.text()),
+                Block::Media(media) => media.alternative_text().map(str::to_string),
+            };
+            let Some(content) = content else {
                 continue;
             };
             if !first {
                 text.push('\n');
             }
-            text.push_str(&paragraph.text());
+            text.push_str(&content);
             first = false;
         }
         text

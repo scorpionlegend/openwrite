@@ -325,6 +325,30 @@ impl AnimationPlayer {
     }
 }
 
+/// Horizontal placement of a media block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaAlignment {
+    /// Align to the left (or inline start).
+    #[default]
+    Left,
+    /// Center.
+    Center,
+    /// Align to the right (or inline end).
+    Right,
+}
+
+/// How text flows around a media block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaWrap {
+    /// Text starts below the media.
+    #[default]
+    TopAndBottom,
+    /// Text wraps beside the media when it is aligned left or right.
+    Square,
+}
+
 /// A block-level media item.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MediaBlock {
@@ -334,7 +358,23 @@ pub struct MediaBlock {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     height_pt: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    aspect_ratio: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     animation: Option<Animation>,
+    #[serde(default, skip_serializing_if = "is_default_alignment")]
+    alignment: MediaAlignment,
+    #[serde(default, skip_serializing_if = "is_default_wrap")]
+    wrap: MediaWrap,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    alternative_text: Option<String>,
+}
+
+fn is_default_alignment(value: &MediaAlignment) -> bool {
+    *value == MediaAlignment::default()
+}
+
+fn is_default_wrap(value: &MediaWrap) -> bool {
+    *value == MediaWrap::default()
 }
 
 impl MediaBlock {
@@ -345,7 +385,11 @@ impl MediaBlock {
             media,
             width_pt: None,
             height_pt: None,
+            aspect_ratio: None,
             animation: None,
+            alignment: MediaAlignment::default(),
+            wrap: MediaWrap::default(),
+            alternative_text: None,
         }
     }
 
@@ -367,6 +411,34 @@ impl MediaBlock {
     #[must_use]
     pub fn with_height_pt(mut self, height_pt: f32) -> Self {
         self.height_pt = Some(height_pt);
+        self
+    }
+
+    /// Sets the intrinsic aspect ratio (width / height).
+    #[must_use]
+    pub fn with_aspect_ratio(mut self, aspect_ratio: f32) -> Self {
+        self.aspect_ratio = Some(aspect_ratio);
+        self
+    }
+
+    /// Sets horizontal alignment.
+    #[must_use]
+    pub fn with_alignment(mut self, alignment: MediaAlignment) -> Self {
+        self.alignment = alignment;
+        self
+    }
+
+    /// Sets text wrapping.
+    #[must_use]
+    pub fn with_wrap(mut self, wrap: MediaWrap) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    /// Sets alternative text.
+    #[must_use]
+    pub fn with_alternative_text(mut self, text: impl Into<String>) -> Self {
+        self.alternative_text = Some(text.into());
         self
     }
 
@@ -394,6 +466,30 @@ impl MediaBlock {
         self.animation.as_ref()
     }
 
+    /// Intrinsic aspect ratio (width / height), if known.
+    #[must_use]
+    pub fn aspect_ratio(&self) -> Option<f32> {
+        self.aspect_ratio
+    }
+
+    /// Horizontal alignment.
+    #[must_use]
+    pub fn alignment(&self) -> MediaAlignment {
+        self.alignment
+    }
+
+    /// Text wrapping mode.
+    #[must_use]
+    pub fn wrap(&self) -> MediaWrap {
+        self.wrap
+    }
+
+    /// Alternative text for accessibility and plain-text export.
+    #[must_use]
+    pub fn alternative_text(&self) -> Option<&str> {
+        self.alternative_text.as_deref()
+    }
+
     /// Validates the reference and dimensions.
     ///
     /// # Errors
@@ -413,6 +509,25 @@ impl MediaBlock {
         }
         if let Some(animation) = &self.animation {
             animation.validate()?;
+        }
+        if let Some(ratio) = self.aspect_ratio {
+            if !ratio.is_finite() || ratio <= 0.0 {
+                return Err(Error::InvalidDocument(
+                    "media aspect ratio must be finite and positive".into(),
+                ));
+            }
+        }
+        if let Some(text) = &self.alternative_text {
+            if text.len() > 4096 {
+                return Err(Error::InvalidDocument(
+                    "media alternative text exceeds 4096 bytes".into(),
+                ));
+            }
+            if text.contains('\0') {
+                return Err(Error::InvalidDocument(
+                    "media alternative text must not contain NUL".into(),
+                ));
+            }
         }
         Ok(())
     }
@@ -480,7 +595,44 @@ mod tests {
                     .validate()
                     .is_err()
             );
+            assert!(
+                MediaBlock::new(MediaRef::image("logo.png"))
+                    .with_aspect_ratio(value)
+                    .validate()
+                    .is_err()
+            );
         }
+    }
+
+    #[test]
+    fn media_block_layout_attributes() {
+        let block = MediaBlock::new(MediaRef::image("logo.png"))
+            .with_aspect_ratio(1.5)
+            .with_alignment(MediaAlignment::Right)
+            .with_wrap(MediaWrap::Square)
+            .with_alternative_text("A logo");
+
+        assert_eq!(block.aspect_ratio(), Some(1.5));
+        assert_eq!(block.alignment(), MediaAlignment::Right);
+        assert_eq!(block.wrap(), MediaWrap::Square);
+        assert_eq!(block.alternative_text(), Some("A logo"));
+        assert!(block.validate().is_ok());
+    }
+
+    #[test]
+    fn media_block_rejects_invalid_alternative_text() {
+        assert!(
+            MediaBlock::new(MediaRef::image("logo.png"))
+                .with_alternative_text("x".repeat(5000))
+                .validate()
+                .is_err()
+        );
+        assert!(
+            MediaBlock::new(MediaRef::image("logo.png"))
+                .with_alternative_text("a\0b")
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]

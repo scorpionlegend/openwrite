@@ -40,6 +40,7 @@ impl RenderBackend for ConsoleBackend {
                 rect,
                 media,
                 animation,
+                ..
             } => {
                 println!(
                     "media {} ({:?}) in {rect:?}, animated: {}",

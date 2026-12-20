@@ -6,7 +6,11 @@ use crate::document::{Block, Document, Inline, Paragraph};
 use crate::errors::{Error, Result};
 use crate::formatting::{CharacterFormat, LineSpacing, TextAlignment};
 use crate::layout::{BlockBox, DocumentLayout, LineBox, PositionedGlyph, PositionedRun, Rect};
+use crate::media::{MediaAlignment, MediaBlock, MediaWrap};
 use crate::typography::{FontFaceId, FontRequest, ShapedGlyph, ShapedText, TextLine, TextShaper};
+
+const MIN_WRAP_TEXT_WIDTH: f32 = 48.0;
+const WRAP_GUTTER: f32 = 8.0;
 
 /// Options controlling document layout.
 #[derive(Debug, Clone, PartialEq)]
@@ -108,6 +112,8 @@ fn layout_blocks(
     y: &mut f32,
 ) -> Result<Vec<BlockBox>> {
     let mut output = Vec::new();
+    let mut float: Option<Float> = None;
+
     for (index, block) in blocks.iter().enumerate() {
         match block {
             Block::Paragraph(paragraph) => {
@@ -115,7 +121,15 @@ fn layout_blocks(
 
                 *y += format.space_before_pt.max(0.0);
                 let block_top = *y;
-                let lines = layout_paragraph(paragraph, block_top, shaper, options, left, width)?;
+                let lines = layout_paragraph_flow(
+                    paragraph,
+                    shaper,
+                    options,
+                    left,
+                    width,
+                    float.as_ref(),
+                    y,
+                )?;
                 let block_height: f32 = lines.iter().map(|line| line.rect.height).sum();
                 output.push(BlockBox {
                     block_index: index,
@@ -123,22 +137,180 @@ fn layout_blocks(
                     lines,
                     media: None,
                 });
-                *y += block_height + format.space_after_pt.max(0.0);
+                *y += format.space_after_pt.max(0.0);
+
+                if float.as_ref().is_some_and(|active| *y >= active.bottom()) {
+                    float = None;
+                }
             }
             Block::Media(media) => {
-                let media_width = media.width_pt().unwrap_or(width).min(width).max(0.0);
-                let media_height = media.height_pt().unwrap_or(options.font_size_pt).max(0.0);
+                if let Some(active) = float.take() {
+                    *y = (*y).max(active.bottom());
+                }
+
+                let (media_width, media_height) = media_size(media, width, options.font_size_pt);
+                let alignment = media.alignment();
+                let x = media_x(alignment, left, width, media_width);
+
+                let can_wrap = media.wrap() == MediaWrap::Square
+                    && alignment != MediaAlignment::Center
+                    && media_width + MIN_WRAP_TEXT_WIDTH < width;
+
+                let rect = Rect::new(x, *y, media_width, media_height);
                 output.push(BlockBox {
                     block_index: index,
-                    rect: Rect::new(left, *y, media_width, media_height),
+                    rect,
                     lines: Vec::new(),
                     media: Some(media.clone()),
                 });
-                *y += media_height;
+
+                if can_wrap {
+                    float = Some(Float {
+                        side: alignment,
+                        rect,
+                    });
+                } else {
+                    *y += media_height;
+                }
             }
         }
     }
+
+    if let Some(active) = float {
+        *y = (*y).max(active.bottom());
+    }
+
     Ok(output)
+}
+
+struct Float {
+    side: MediaAlignment,
+    rect: Rect,
+}
+
+impl Float {
+    fn bottom(&self) -> f32 {
+        self.rect.bottom()
+    }
+}
+
+fn media_size(media: &MediaBlock, content_width: f32, fallback_height: f32) -> (f32, f32) {
+    let aspect = media.aspect_ratio();
+    let requested_width = media.width_pt();
+    let requested_height = media.height_pt();
+
+    let (mut width, mut height) = match (requested_width, requested_height, aspect) {
+        (Some(width), Some(height), _) => (width, height),
+        (Some(width), None, Some(aspect)) => (width, width / aspect),
+        (None, Some(height), Some(aspect)) => (height * aspect, height),
+        (Some(width), None, None) => (width, fallback_height),
+        (None, Some(height), None) => (content_width, height),
+        (None, None, Some(aspect)) => (content_width, content_width / aspect),
+        (None, None, None) => (content_width, fallback_height),
+    };
+
+    width = width.clamp(0.0, content_width);
+    if !height.is_finite() || height <= 0.0 {
+        height = fallback_height;
+    }
+    (width, height)
+}
+
+fn media_x(alignment: MediaAlignment, left: f32, width: f32, media_width: f32) -> f32 {
+    match alignment {
+        MediaAlignment::Left => left,
+        MediaAlignment::Center => left + (width - media_width) / 2.0,
+        MediaAlignment::Right => left + width - media_width,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn layout_paragraph_flow(
+    paragraph: &Paragraph,
+    shaper: &TextShaper,
+    options: &LayoutOptions,
+    left: f32,
+    width: f32,
+    float: Option<&Float>,
+    y: &mut f32,
+) -> Result<Vec<LineBox>> {
+    let Some(float) = float.filter(|active| *y < active.bottom()) else {
+        let lines = layout_paragraph(paragraph, *y, shaper, options, left, width)?;
+        *y += lines.iter().map(|line| line.rect.height).sum::<f32>();
+        return Ok(lines);
+    };
+
+    let mut lines = Vec::new();
+    let mut remaining = paragraph.clone();
+    let mut base = 0usize;
+
+    while *y < float.bottom() && remaining.text_len_bytes() > 0 {
+        let narrow_width = width - float.rect.width - WRAP_GUTTER;
+        if narrow_width <= 1.0 {
+            break;
+        }
+
+        let narrow_left = match float.side {
+            MediaAlignment::Left => left + float.rect.width + WRAP_GUTTER,
+            _ => left,
+        };
+
+        let chunk = layout_paragraph(&remaining, *y, shaper, options, narrow_left, narrow_width)?;
+        let mut taken = 0usize;
+        while taken < chunk.len() && *y < float.bottom() {
+            let mut line = chunk[taken].clone();
+            *y += line.rect.height;
+            offset_line(&mut line, base);
+            lines.push(line);
+            taken += 1;
+        }
+
+        if taken == 0 {
+            break;
+        }
+
+        let consumed = chunk.get(taken).map_or_else(
+            || chunk[taken - 1].text_range.end,
+            |next| next.text_range.start,
+        );
+        if consumed == 0 {
+            break;
+        }
+
+        let len = remaining.text_len_bytes();
+        if consumed >= len {
+            base += consumed;
+            remaining = Paragraph::new();
+            break;
+        }
+        remaining = remaining.slice(consumed, len)?;
+        base += consumed;
+    }
+
+    if *y < float.bottom() {
+        *y = float.bottom();
+    }
+
+    if remaining.text_len_bytes() > 0 {
+        let rest = layout_paragraph(&remaining, *y, shaper, options, left, width)?;
+        for mut line in rest {
+            offset_line(&mut line, base);
+            *y += line.rect.height;
+            lines.push(line);
+        }
+    }
+
+    Ok(lines)
+}
+
+fn offset_line(line: &mut LineBox, delta: usize) {
+    line.text_range = line.text_range.start + delta..line.text_range.end + delta;
+    for run in &mut line.runs {
+        run.text_range = run.text_range.start + delta..run.text_range.end + delta;
+        for glyph in &mut run.glyphs {
+            glyph.cluster += delta;
+        }
+    }
 }
 
 fn layout_paragraph(
@@ -390,8 +562,8 @@ fn is_space_at(text: &str, cluster: usize) -> bool {
 mod tests {
     use super::*;
     use crate::{
-        Border, CharacterFormat, Color, Document, FontManager, Paragraph, ParagraphFormat,
-        TextAlignment, TextShaper,
+        Border, CharacterFormat, Color, Document, FontManager, MediaRef, Paragraph,
+        ParagraphFormat, TextAlignment, TextShaper,
     };
 
     fn shaper() -> TextShaper {
@@ -724,5 +896,116 @@ mod tests {
     fn invalid_border_is_rejected_when_set() {
         let mut document = Document::new();
         assert!(document.set_border(Some(Border::new(f32::NAN))).is_err());
+    }
+
+    #[test]
+    fn media_alignment_positions_block() {
+        let shaper = shaper();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        for (alignment, expected_x) in [
+            (MediaAlignment::Left, 0.0),
+            (MediaAlignment::Center, 75.0),
+            (MediaAlignment::Right, 150.0),
+        ] {
+            let mut document = Document::new();
+            document
+                .push_media(
+                    MediaBlock::new(MediaRef::image("x.png"))
+                        .with_width_pt(50.0)
+                        .with_height_pt(20.0)
+                        .with_alignment(alignment),
+                )
+                .unwrap();
+
+            let layout = document
+                .layout(&shaper, &LayoutOptions::new(200.0))
+                .unwrap();
+            let media = layout
+                .blocks()
+                .iter()
+                .find(|block| block.media.is_some())
+                .unwrap();
+            assert!((media.rect.x - expected_x).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn media_aspect_ratio_sizes_height() {
+        let shaper = shaper();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let mut document = Document::new();
+        document
+            .push_media(
+                MediaBlock::new(MediaRef::image("x.png"))
+                    .with_width_pt(100.0)
+                    .with_aspect_ratio(2.0),
+            )
+            .unwrap();
+
+        let layout = document
+            .layout(&shaper, &LayoutOptions::new(200.0))
+            .unwrap();
+        let media = layout
+            .blocks()
+            .iter()
+            .find(|block| block.media.is_some())
+            .unwrap();
+        assert!((media.rect.width - 100.0).abs() < 0.001);
+        assert!((media.rect.height - 50.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn square_wrap_narrows_lines_beside_media() {
+        let shaper = shaper();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let mut document = Document::new();
+        document
+            .push_media(
+                MediaBlock::new(MediaRef::image("x.png"))
+                    .with_width_pt(80.0)
+                    .with_height_pt(40.0)
+                    .with_wrap(MediaWrap::Square),
+            )
+            .unwrap();
+        document
+            .push_paragraph(paragraph(
+                &"the quick brown fox jumps over the lazy dog ".repeat(3),
+            ))
+            .unwrap();
+
+        let layout = document
+            .layout(&shaper, &LayoutOptions::new(200.0))
+            .unwrap();
+        let lines = &layout.blocks()[1].lines;
+
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.rect.x > 0.0 && line.rect.width < 200.0)
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.rect.x == 0.0 && line.rect.width == 200.0)
+        );
+    }
+
+    #[test]
+    fn media_alt_text_appears_in_plain_text() {
+        let mut document = Document::new();
+        document
+            .push_media(MediaBlock::new(MediaRef::image("x.png")).with_alternative_text("A logo"))
+            .unwrap();
+
+        assert_eq!(document.plain_text(), "A logo");
     }
 }

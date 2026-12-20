@@ -95,6 +95,8 @@ pub enum DisplayCommand {
         media: MediaRef,
         /// Animation metadata for animated media.
         animation: Option<Animation>,
+        /// Alternative text for accessibility.
+        alternative_text: Option<String>,
     },
     /// Draw a positioned text run.
     DrawText(DisplayText),
@@ -205,6 +207,7 @@ fn push_block(commands: &mut Vec<DisplayCommand>, block: &BlockBox) {
             rect: block.rect,
             media: block_media.media().clone(),
             animation: block_media.animation().cloned(),
+            alternative_text: block_media.alternative_text().map(str::to_string),
         });
         return;
     }

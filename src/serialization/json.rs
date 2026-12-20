@@ -158,7 +158,7 @@ mod tests {
     use super::*;
     use crate::document::{Border, BorderStyle, Paragraph};
     use crate::formatting::{CharacterFormat, Color, ParagraphFormat, TextAlignment};
-    use crate::media::{MediaBlock, MediaKind, MediaRef};
+    use crate::media::{MediaAlignment, MediaBlock, MediaKind, MediaRef, MediaWrap};
 
     fn sample_document() -> Document {
         let mut document = Document::new();
@@ -339,7 +339,11 @@ mod tests {
                     MediaRef::new("clip.mp4", MediaKind::Video).with_mime_type("video/mp4"),
                 )
                 .with_width_pt(320.0)
-                .with_height_pt(180.0),
+                .with_height_pt(180.0)
+                .with_aspect_ratio(1.5)
+                .with_alignment(MediaAlignment::Center)
+                .with_wrap(MediaWrap::Square)
+                .with_alternative_text("A short clip"),
             )
             .unwrap();
 
