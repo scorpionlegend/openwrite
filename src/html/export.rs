@@ -5,7 +5,9 @@
 //! the document is validated before export so unsafe hyperlinks or media
 //! references are never written.
 
-use crate::document::{Block, Document, Paragraph};
+use crate::document::{
+    BackgroundPosition, BackgroundRepeat, BackgroundSize, Block, Document, Paragraph,
+};
 use crate::errors::Result;
 use crate::formatting::{
     CharacterFormat, Color, LineSpacing, ListKind, ParagraphFormat, TextAlignment,
@@ -120,7 +122,18 @@ fn wrapper_style(document: &Document) -> String {
     }
     if let Some(image) = &document.background().image {
         declarations.push(format!("background-image: url({})", css_url(image)));
-        declarations.push("background-repeat: repeat".to_string());
+        declarations.push(format!(
+            "background-repeat: {}",
+            background_repeat_css(document.background().repeat)
+        ));
+        declarations.push(format!(
+            "background-size: {}",
+            background_size_css(document.background().size)
+        ));
+        declarations.push(format!(
+            "background-position: {}",
+            background_position_css(document.background().position)
+        ));
     }
     if let Some(border) = document.border() {
         declarations.push(format!(
@@ -418,6 +431,37 @@ fn border_style(style: crate::document::BorderStyle) -> &'static str {
     }
 }
 
+fn background_repeat_css(repeat: BackgroundRepeat) -> &'static str {
+    match repeat {
+        BackgroundRepeat::Repeat => "repeat",
+        BackgroundRepeat::NoRepeat => "no-repeat",
+        BackgroundRepeat::RepeatX => "repeat-x",
+        BackgroundRepeat::RepeatY => "repeat-y",
+    }
+}
+
+fn background_size_css(size: BackgroundSize) -> &'static str {
+    match size {
+        BackgroundSize::Auto => "auto",
+        BackgroundSize::Cover => "cover",
+        BackgroundSize::Contain => "contain",
+    }
+}
+
+fn background_position_css(position: BackgroundPosition) -> &'static str {
+    match position {
+        BackgroundPosition::TopLeft => "left top",
+        BackgroundPosition::Top => "center top",
+        BackgroundPosition::TopRight => "right top",
+        BackgroundPosition::Left => "left center",
+        BackgroundPosition::Center => "center center",
+        BackgroundPosition::Right => "right center",
+        BackgroundPosition::BottomLeft => "left bottom",
+        BackgroundPosition::Bottom => "center bottom",
+        BackgroundPosition::BottomRight => "right bottom",
+    }
+}
+
 fn css_color(color: Color) -> String {
     if color.alpha == u8::MAX {
         format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue)
@@ -597,6 +641,10 @@ mod tests {
         let mut document = Document::new();
         document.push_paragraph(paragraph("x")).unwrap();
         document.background_mut().color = Some(Color::rgb(1, 2, 3));
+        document.background_mut().image = Some("paper.png".into());
+        document.background_mut().repeat = crate::BackgroundRepeat::NoRepeat;
+        document.background_mut().size = crate::BackgroundSize::Cover;
+        document.background_mut().position = crate::BackgroundPosition::Center;
         document
             .set_border(Some(
                 crate::Border::new(2.0)
@@ -607,6 +655,10 @@ mod tests {
 
         let html = to_html_fragment(&document).unwrap();
         assert!(html.contains("background-color: #010203"));
+        assert!(html.contains("background-image: url('paper.png')"));
+        assert!(html.contains("background-repeat: no-repeat"));
+        assert!(html.contains("background-size: cover"));
+        assert!(html.contains("background-position: center center"));
         assert!(html.contains("border: 2pt dashed #000000"));
         assert!(html.contains("padding: 4pt"));
     }

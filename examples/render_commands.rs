@@ -33,7 +33,7 @@ impl RenderBackend for ConsoleBackend {
             } => {
                 println!("border {rect:?} {width}pt {color:?} {style:?}");
             }
-            DisplayCommand::DrawBackgroundImage { rect, source } => {
+            DisplayCommand::DrawBackgroundImage { rect, source, .. } => {
                 println!("background image {source} in {rect:?}");
             }
             DisplayCommand::DrawMedia {

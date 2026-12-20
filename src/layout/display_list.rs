@@ -7,7 +7,7 @@
 
 use std::ops::Range;
 
-use crate::document::BorderStyle;
+use crate::document::{BackgroundPosition, BackgroundRepeat, BackgroundSize, BorderStyle};
 use crate::formatting::Color;
 use crate::layout::{BlockBox, DocumentLayout, Rect};
 use crate::media::{Animation, MediaRef};
@@ -86,6 +86,12 @@ pub enum DisplayCommand {
         rect: Rect,
         /// Opaque image resource reference.
         source: String,
+        /// Repeat mode.
+        repeat: BackgroundRepeat,
+        /// Sizing mode.
+        size: BackgroundSize,
+        /// Anchor point.
+        position: BackgroundPosition,
     },
     /// Draw a media item.
     DrawMedia {
@@ -162,6 +168,9 @@ impl DocumentLayout {
             commands.push(DisplayCommand::DrawBackgroundImage {
                 rect: page,
                 source: source.clone(),
+                repeat: self.background().repeat,
+                size: self.background().size,
+                position: self.background().position,
             });
         }
         if let Some(border) = self.border() {

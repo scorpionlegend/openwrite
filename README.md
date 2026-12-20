@@ -50,6 +50,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Sanitized HTML import (`from_html`) with formatting, inline CSS, links, images and lists
 - Email-compatible HTML export (`to_html`, `to_html_fragment`) with inline CSS, escaping, lists, media and document decorations
 - Document templates and stationery (`DocumentTemplate`) with apply/instantiate and versioned JSON
+- Background image placement (repeat, size, position) and configurable layout margins
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 

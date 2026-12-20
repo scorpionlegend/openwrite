@@ -8,7 +8,9 @@ mod paragraph;
 mod template;
 
 pub use block::Block;
-pub use decoration::{Background, Border, BorderStyle};
+pub use decoration::{
+    Background, BackgroundPosition, BackgroundRepeat, BackgroundSize, Border, BorderStyle,
+};
 pub use limits::Limits;
 pub use metadata::DocumentMetadata;
 pub use paragraph::{Inline, Paragraph, TextRun};

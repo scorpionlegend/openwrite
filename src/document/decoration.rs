@@ -5,6 +5,63 @@ use serde::{Deserialize, Serialize};
 use crate::errors::{Error, Result};
 use crate::formatting::Color;
 
+/// How a background image repeats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundRepeat {
+    /// Tile in both directions.
+    #[default]
+    Repeat,
+    /// Draw once.
+    NoRepeat,
+    /// Tile horizontally only.
+    RepeatX,
+    /// Tile vertically only.
+    RepeatY,
+}
+
+/// How a background image is sized.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundSize {
+    /// Use the image's intrinsic size.
+    #[default]
+    Auto,
+    /// Scale to cover the page, preserving aspect ratio.
+    Cover,
+    /// Scale to fit inside the page, preserving aspect ratio.
+    Contain,
+}
+
+/// Anchor point of a background image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundPosition {
+    /// Top-left corner.
+    #[default]
+    TopLeft,
+    /// Top edge, horizontally centered.
+    Top,
+    /// Top-right corner.
+    TopRight,
+    /// Left edge, vertically centered.
+    Left,
+    /// Center of the page.
+    Center,
+    /// Right edge, vertically centered.
+    Right,
+    /// Bottom-left corner.
+    BottomLeft,
+    /// Bottom edge, horizontally centered.
+    Bottom,
+    /// Bottom-right corner.
+    BottomRight,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
 /// Background of a document page.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -14,6 +71,15 @@ pub struct Background {
     /// Opaque reference to a background image resource. Decoding and
     /// rendering are handled by the media engine in a later phase.
     pub image: Option<String>,
+    /// How the image repeats.
+    #[serde(skip_serializing_if = "is_default")]
+    pub repeat: BackgroundRepeat,
+    /// How the image is sized.
+    #[serde(skip_serializing_if = "is_default")]
+    pub size: BackgroundSize,
+    /// Where the image is anchored.
+    #[serde(skip_serializing_if = "is_default")]
+    pub position: BackgroundPosition,
 }
 
 impl Background {
@@ -34,6 +100,27 @@ impl Background {
     #[must_use]
     pub fn with_image(mut self, source: impl Into<String>) -> Self {
         self.image = Some(source.into());
+        self
+    }
+
+    /// Sets the background image repeat mode.
+    #[must_use]
+    pub fn with_repeat(mut self, repeat: BackgroundRepeat) -> Self {
+        self.repeat = repeat;
+        self
+    }
+
+    /// Sets the background image sizing mode.
+    #[must_use]
+    pub fn with_size(mut self, size: BackgroundSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Sets the background image anchor point.
+    #[must_use]
+    pub fn with_position(mut self, position: BackgroundPosition) -> Self {
+        self.position = position;
         self
     }
 
@@ -170,12 +257,23 @@ mod tests {
     fn background_roundtrips_through_json() {
         let background = Background::new()
             .with_color(Color::rgb(1, 2, 3))
-            .with_image("images/paper.png");
+            .with_image("images/paper.png")
+            .with_repeat(BackgroundRepeat::NoRepeat)
+            .with_size(BackgroundSize::Cover)
+            .with_position(BackgroundPosition::Center);
         let json = serde_json::to_string(&background).unwrap();
         assert_eq!(
             serde_json::from_str::<Background>(&json).unwrap(),
             background
         );
+    }
+
+    #[test]
+    fn background_defaults_are_stable() {
+        let background = Background::default();
+        assert_eq!(background.repeat, BackgroundRepeat::Repeat);
+        assert_eq!(background.size, BackgroundSize::Auto);
+        assert_eq!(background.position, BackgroundPosition::TopLeft);
     }
 
     #[test]

@@ -21,16 +21,28 @@ pub struct LayoutOptions {
     pub font_size_pt: f32,
     /// Preferred font for shaping.
     pub font: FontRequest,
+    /// Space above the document content, in points.
+    pub margin_top_pt: f32,
+    /// Space to the right of the document content, in points.
+    pub margin_right_pt: f32,
+    /// Space below the document content, in points.
+    pub margin_bottom_pt: f32,
+    /// Space to the left of the document content, in points.
+    pub margin_left_pt: f32,
 }
 
 impl LayoutOptions {
-    /// Creates layout options with a 12pt base font.
+    /// Creates layout options with a 12pt base font and no margins.
     #[must_use]
     pub fn new(width_pt: f32) -> Self {
         Self {
             width_pt,
             font_size_pt: 12.0,
             font: FontRequest::default(),
+            margin_top_pt: 0.0,
+            margin_right_pt: 0.0,
+            margin_bottom_pt: 0.0,
+            margin_left_pt: 0.0,
         }
     }
 
@@ -45,6 +57,32 @@ impl LayoutOptions {
     #[must_use]
     pub fn with_font(mut self, font: FontRequest) -> Self {
         self.font = font;
+        self
+    }
+
+    /// Sets equal margins on all sides.
+    #[must_use]
+    pub fn with_margin_pt(mut self, margin_pt: f32) -> Self {
+        self.margin_top_pt = margin_pt;
+        self.margin_right_pt = margin_pt;
+        self.margin_bottom_pt = margin_pt;
+        self.margin_left_pt = margin_pt;
+        self
+    }
+
+    /// Sets individual margins in top, right, bottom, left order.
+    #[must_use]
+    pub fn with_margins_pt(
+        mut self,
+        top_pt: f32,
+        right_pt: f32,
+        bottom_pt: f32,
+        left_pt: f32,
+    ) -> Self {
+        self.margin_top_pt = top_pt;
+        self.margin_right_pt = right_pt;
+        self.margin_bottom_pt = bottom_pt;
+        self.margin_left_pt = left_pt;
         self
     }
 }
@@ -75,21 +113,56 @@ impl Document {
                 "layout font size must be finite and positive".into(),
             ));
         }
+        for (name, value) in [
+            ("top", options.margin_top_pt),
+            ("right", options.margin_right_pt),
+            ("bottom", options.margin_bottom_pt),
+            ("left", options.margin_left_pt),
+        ] {
+            if !value.is_finite() || value < 0.0 {
+                return Err(Error::InvalidDocument(format!(
+                    "layout {name} margin must be finite and non-negative"
+                )));
+            }
+        }
 
         let border = self.border();
         let inset = border.map_or(0.0, |border| border.inset_pt());
-        let content_width = options.width_pt - inset * 2.0;
+        let content_left = options.margin_left_pt + inset;
+        let content_width =
+            options.width_pt - options.margin_left_pt - options.margin_right_pt - inset * 2.0;
         if content_width <= 0.0 {
             return Err(Error::InvalidDocument(
-                "border and padding leave no content width".into(),
+                "margins, border and padding leave no content width".into(),
             ));
         }
 
-        let mut y = inset;
-        let header = layout_blocks(self.header(), shaper, options, inset, content_width, &mut y)?;
-        let blocks = layout_blocks(self.blocks(), shaper, options, inset, content_width, &mut y)?;
-        let footer = layout_blocks(self.footer(), shaper, options, inset, content_width, &mut y)?;
-        let height = y + inset;
+        let mut y = options.margin_top_pt + inset;
+        let header = layout_blocks(
+            self.header(),
+            shaper,
+            options,
+            content_left,
+            content_width,
+            &mut y,
+        )?;
+        let blocks = layout_blocks(
+            self.blocks(),
+            shaper,
+            options,
+            content_left,
+            content_width,
+            &mut y,
+        )?;
+        let footer = layout_blocks(
+            self.footer(),
+            shaper,
+            options,
+            content_left,
+            content_width,
+            &mut y,
+        )?;
+        let height = y + inset + options.margin_bottom_pt;
 
         Ok(DocumentLayout::new(
             header,
@@ -1007,5 +1080,56 @@ mod tests {
             .unwrap();
 
         assert_eq!(document.plain_text(), "A logo");
+    }
+
+    #[test]
+    fn margins_shift_and_narrow_content() {
+        let shaper = shaper();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let mut document = Document::new();
+        document.push_paragraph(paragraph("text")).unwrap();
+
+        let plain = document
+            .layout(&shaper, &LayoutOptions::new(200.0))
+            .unwrap();
+        let margined = document
+            .layout(
+                &shaper,
+                &LayoutOptions::new(200.0).with_margins_pt(10.0, 20.0, 30.0, 40.0),
+            )
+            .unwrap();
+
+        assert_eq!(margined.blocks()[0].rect.x, 40.0);
+        assert_eq!(margined.blocks()[0].lines[0].rect.x, 40.0);
+        assert_eq!(margined.blocks()[0].lines[0].rect.width, 140.0);
+        assert!((margined.height() - plain.height() - 40.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn invalid_margins_are_rejected() {
+        let document = Document::new();
+        let shaper = TextShaper::new(FontManager::new());
+
+        assert!(
+            document
+                .layout(&shaper, &LayoutOptions::new(100.0).with_margin_pt(-1.0))
+                .is_err()
+        );
+        assert!(
+            document
+                .layout(&shaper, &LayoutOptions::new(100.0).with_margin_pt(f32::NAN))
+                .is_err()
+        );
+        assert!(
+            document
+                .layout(
+                    &shaper,
+                    &LayoutOptions::new(100.0).with_margins_pt(0.0, 60.0, 0.0, 60.0)
+                )
+                .is_err()
+        );
     }
 }
