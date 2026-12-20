@@ -5,12 +5,14 @@ mod decoration;
 mod limits;
 mod metadata;
 mod paragraph;
+mod template;
 
 pub use block::Block;
 pub use decoration::{Background, Border, BorderStyle};
 pub use limits::Limits;
 pub use metadata::DocumentMetadata;
 pub use paragraph::{Inline, Paragraph, TextRun};
+pub use template::DocumentTemplate;
 
 use serde::{Deserialize, Serialize};
 

@@ -16,7 +16,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 4 | Document layout and rendering interfaces | Done |
 | 5 | Images and media | Done |
 | 6 | HTML import and export | Done |
-| 7 | Advanced customization and animation integration | Planned |
+| 7 | Advanced customization and animation integration | In progress |
 | 8 | GUI demonstration application (optional) | Planned |
 | 9 | Documentation, testing, optimization, release | Planned |
 
@@ -49,13 +49,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Validated media references with a scheme allowlist, MIME/kind checks and safe data URIs
 - Sanitized HTML import (`from_html`) with formatting, inline CSS, links, images and lists
 - Email-compatible HTML export (`to_html`, `to_html_fragment`) with inline CSS, escaping, lists, media and document decorations
+- Document templates and stationery (`DocumentTemplate`) with apply/instantiate and versioned JSON
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
 - Concrete GUI backends (Slint adapter)
-- Document templates and custom stationery
 - A GUI demonstration application
 
 These are tracked as later phases; nothing in the list above is claimed to work.

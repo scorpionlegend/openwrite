@@ -48,8 +48,8 @@ pub mod serialization;
 pub mod typography;
 
 pub use document::{
-    Background, Block, Border, BorderStyle, Document, DocumentMetadata, Inline, Limits, Paragraph,
-    TextRun,
+    Background, Block, Border, BorderStyle, Document, DocumentMetadata, DocumentTemplate, Inline,
+    Limits, Paragraph, TextRun,
 };
 pub use editing::{
     CharacterFormatChange, ClipboardContent, FormatRange, History, KeyboardCommand, KeyboardResult,
