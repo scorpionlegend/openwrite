@@ -11,7 +11,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Project foundation and core document model | Done |
-| 2 | Text editing, cursor, selection, undo/redo | In progress |
+| 2 | Text editing, cursor, selection, undo/redo | Done |
 | 3 | Formatting and typography | Planned |
 | 4 | Document layout and rendering interfaces | Planned |
 | 5 | Images and media | Planned |
@@ -32,12 +32,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Clipboard payload with copy, cut, paste and plain-text paste integration points
 - Keyboard command layer for typing, Backspace/Delete, paragraph breaks, movement, select-all and clipboard operations
 - Undo/redo with grouped transactions and bounded history
+- Multiple formatting ranges with range introspection and attribute-level updates
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
-- Multiple formatting ranges and higher-level formatting commands
+- Higher-level formatting commands and typography
 - Font loading, shaping and text layout
 - Rendering backends
 - Images, GIFs and other media

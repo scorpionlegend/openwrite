@@ -423,6 +423,54 @@ impl Paragraph {
         Ok(slice)
     }
 
+    /// Updates character formatting between two byte offsets.
+    ///
+    /// Runs are split at the range boundaries, `update` is applied to every
+    /// run inside the range, and adjacent runs with equal formatting are
+    /// merged afterwards. If `update` produces an invalid format, the
+    /// paragraph is left unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidDocument`] when the range is reversed or out of
+    /// bounds, when either offset is not a UTF-8 character boundary, or when
+    /// the resulting formatting is invalid.
+    pub fn update_format(
+        &mut self,
+        start: usize,
+        end: usize,
+        update: impl Fn(&mut CharacterFormat),
+    ) -> Result<()> {
+        let len = self.text_len_bytes();
+        if start > end || end > len || !self.is_char_boundary(start) || !self.is_char_boundary(end)
+        {
+            return Err(Error::InvalidDocument(format!(
+                "invalid formatting range {start}..{end} for paragraph of {len} bytes"
+            )));
+        }
+        if start == end {
+            return Ok(());
+        }
+
+        let mut updated = self.clone();
+        let tail = updated.split_at(end)?;
+        let mut middle = updated.split_at(start)?;
+
+        for inline in &mut middle.content {
+            let Inline::Text(run) = inline;
+            update(&mut run.format);
+        }
+        for inline in &middle.content {
+            let Inline::Text(run) = inline;
+            run.format.validate()?;
+        }
+
+        updated.merge(middle);
+        updated.merge(tail);
+        *self = updated;
+        Ok(())
+    }
+
     /// Removes all inline content.
     pub fn clear(&mut self) {
         self.content.clear();
@@ -799,5 +847,57 @@ mod tests {
         assert!(paragraph.slice(2, 3).is_err());
         assert!(paragraph.slice(3, 1).is_err());
         assert!(paragraph.slice(0, 99).is_err());
+    }
+
+    #[test]
+    fn update_format_applies_only_to_range() {
+        let mut paragraph = Paragraph::new();
+        paragraph
+            .push_text("abcdef", CharacterFormat::default())
+            .unwrap();
+
+        paragraph
+            .update_format(2, 4, |format| format.bold = true)
+            .unwrap();
+
+        let runs: Vec<_> = paragraph
+            .content()
+            .iter()
+            .map(|inline| inline.as_text().unwrap())
+            .collect();
+        assert_eq!(runs.len(), 3);
+        assert_eq!(runs[0].text(), "ab");
+        assert_eq!(runs[1].text(), "cd");
+        assert!(runs[1].format().bold);
+        assert_eq!(runs[2].text(), "ef");
+        assert_eq!(paragraph.text(), "abcdef");
+    }
+
+    #[test]
+    fn update_format_rejects_invalid_result() {
+        let mut paragraph = Paragraph::new();
+        paragraph
+            .push_text("abc", CharacterFormat::default())
+            .unwrap();
+        let before = paragraph.clone();
+
+        assert!(
+            paragraph
+                .update_format(0, 3, |format| format.font_size_pt = Some(f32::NAN))
+                .is_err()
+        );
+        assert_eq!(paragraph, before);
+    }
+
+    #[test]
+    fn update_format_rejects_invalid_range() {
+        let mut paragraph = Paragraph::new();
+        paragraph
+            .push_text("aé", CharacterFormat::default())
+            .unwrap();
+
+        assert!(paragraph.update_format(2, 3, |_| {}).is_err());
+        assert!(paragraph.update_format(3, 1, |_| {}).is_err());
+        assert!(paragraph.update_format(0, 99, |_| {}).is_err());
     }
 }
