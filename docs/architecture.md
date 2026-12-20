@@ -121,5 +121,7 @@ Security boundaries are documented in [security.md](security.md).
 - Unit tests next to each module for model invariants, formatting validation, layout geometry and serialization.
 - Integration tests against the public API in `tests/`.
 - Doc tests for public examples.
+- Property-based tests in `tests/properties.rs` for JSON round-trips, arbitrary-input robustness, editing invariants and finite layout geometry.
+- Fuzz targets in `fuzz/` for document JSON, HTML import, template JSON and editing (`cargo fuzz`).
 - The optional GUI demo compiles and lints separately.
-- Release work adds property tests, fuzzing and benchmarks.
+- Release work still adds benchmarks and performance tuning.

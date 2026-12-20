@@ -126,6 +126,9 @@ OpenWrite/
 ├── gui-demo/            # optional egui desktop demo (separate crate)
 │   ├── Cargo.toml
 │   └── src/main.rs
+├── fuzz/                # cargo-fuzz targets
+│   ├── Cargo.toml
+│   └── fuzz_targets/
 ├── src/
 │   ├── lib.rs
 │   ├── errors.rs
@@ -139,7 +142,8 @@ OpenWrite/
 │   ├── serialization/  # Versioned JSON format
 │   └── typography/     # fonts, bidi, shaping, fallback, measurement, line breaking
 └── tests/
-    └── document_model.rs
+    ├── document_model.rs
+    └── properties.rs
 ```
 
 The core engine is GUI-independent. Formatting is stored as data in the document model, layout produces positioned boxes and display lists, and rendering backends (Slint, other desktop frameworks or custom interfaces) consume those commands. See [docs/rendering.md](docs/rendering.md) for backend integration notes.
@@ -162,14 +166,30 @@ OpenWrite keeps its dependency set small:
 - [`ammonia`](https://crates.io/crates/ammonia) and [`scraper`](https://crates.io/crates/scraper) for sanitized HTML import
 - [`csscolorparser`](https://crates.io/crates/csscolorparser) for inline CSS colors
 
-Later phases will evaluate established Rust libraries for Unicode segmentation, font discovery, shaping and layout rather than reimplementing them.
+Unicode segmentation, font discovery, shaping, bidi, line breaking, HTML
+parsing/sanitization and color parsing use established Rust crates rather than
+reimplementations.
 
 ## Testing
 
 ```text
 cargo test
 cargo test --doc
+cargo test --test properties
 cargo build --examples
+```
+
+Property-based tests live in `tests/properties.rs` and cover JSON round-trips,
+arbitrary-input robustness, editing invariants and finite layout geometry.
+
+Fuzz targets live in `fuzz/` and are excluded from the library build:
+
+```text
+cargo install cargo-fuzz
+cargo +nightly fuzz run document_json
+cargo +nightly fuzz run html_import
+cargo +nightly fuzz run template_json
+cargo +nightly fuzz run editing
 ```
 
 ## Security notes
