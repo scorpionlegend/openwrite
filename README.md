@@ -34,12 +34,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Undo/redo with grouped transactions and bounded history
 - Multiple formatting ranges with range introspection and attribute-level updates
 - Formatting commands for every character and paragraph attribute, including validated hyperlinks
+- Font discovery and management (`FontManager`) for system fonts, font files, directories and in-memory data
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
-- Typography: font loading, shaping and text layout
+- Text shaping, measurement and layout
 - Rendering backends
 - Images, GIFs and other media
 - HTML import/export
@@ -113,6 +114,7 @@ OpenWrite keeps its dependency set small:
 - [`serde_json`](https://crates.io/crates/serde_json) for the versioned JSON format
 - [`thiserror`](https://crates.io/crates/thiserror) for error types
 - [`unicode-segmentation`](https://crates.io/crates/unicode-segmentation) for Unicode word boundaries
+- [`fontdb`](https://crates.io/crates/fontdb) for cross-platform font discovery
 
 Later phases will evaluate established Rust libraries for Unicode segmentation, font discovery, shaping and layout rather than reimplementing them.
 

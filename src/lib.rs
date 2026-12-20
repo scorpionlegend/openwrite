@@ -41,6 +41,7 @@ pub mod editing;
 pub mod errors;
 pub mod formatting;
 pub mod serialization;
+pub mod typography;
 
 pub use document::{Block, Document, DocumentMetadata, Inline, Limits, Paragraph, TextRun};
 pub use editing::{
@@ -52,3 +53,6 @@ pub use formatting::{
     CharacterFormat, Color, LineSpacing, ListFormat, ListKind, ParagraphFormat, TextAlignment,
 };
 pub use serialization::json::{from_json, to_json, to_json_pretty};
+pub use typography::{
+    FontFace, FontFaceId, FontFamily, FontManager, FontRequest, FontStyle, FontWeight,
+};
