@@ -182,6 +182,27 @@ impl Paragraph {
         consumed
     }
 
+    /// The previous UTF-8 character boundary before `offset`.
+    #[must_use]
+    pub fn previous_char_boundary(&self, offset: usize) -> usize {
+        let mut index = offset.min(self.text_len_bytes()).saturating_sub(1);
+        while index > 0 && !self.is_char_boundary(index) {
+            index -= 1;
+        }
+        index
+    }
+
+    /// The next UTF-8 character boundary after `offset`.
+    #[must_use]
+    pub fn next_char_boundary(&self, offset: usize) -> usize {
+        let len = self.text_len_bytes();
+        let mut index = offset.min(len).saturating_add(1).min(len);
+        while index < len && !self.is_char_boundary(index) {
+            index += 1;
+        }
+        index
+    }
+
     /// Appends text with the given formatting.
     ///
     /// If the last run has identical formatting, the text is appended to it
@@ -847,6 +868,21 @@ mod tests {
         assert!(paragraph.slice(2, 3).is_err());
         assert!(paragraph.slice(3, 1).is_err());
         assert!(paragraph.slice(0, 99).is_err());
+    }
+
+    #[test]
+    fn char_boundaries_step_over_multibyte_text() {
+        let mut paragraph = Paragraph::new();
+        paragraph
+            .push_text("aé", CharacterFormat::default())
+            .unwrap();
+
+        assert_eq!(paragraph.previous_char_boundary(3), 1);
+        assert_eq!(paragraph.previous_char_boundary(1), 0);
+        assert_eq!(paragraph.previous_char_boundary(0), 0);
+        assert_eq!(paragraph.next_char_boundary(0), 1);
+        assert_eq!(paragraph.next_char_boundary(1), 3);
+        assert_eq!(paragraph.next_char_boundary(3), 3);
     }
 
     #[test]

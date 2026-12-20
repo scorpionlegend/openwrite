@@ -12,6 +12,12 @@ use crate::errors::Result;
 /// A caret movement command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Movement {
+    /// Previous character.
+    #[doc(alias = "ArrowLeft")]
+    CharLeft,
+    /// Next character.
+    #[doc(alias = "ArrowRight")]
+    CharRight,
     /// Move to the previous word boundary, skipping whitespace.
     WordLeft,
     /// Move to the next word boundary, skipping whitespace.
@@ -60,6 +66,28 @@ impl Document {
         let len = paragraph.text_len_bytes();
 
         let target = match movement {
+            Movement::CharLeft => {
+                if offset > 0 {
+                    Position::new(block, paragraph.previous_char_boundary(offset))
+                } else {
+                    match previous_paragraph(self, block) {
+                        Some(previous) => {
+                            Position::new(previous, self.paragraph(previous)?.text_len_bytes())
+                        }
+                        None => Position::START,
+                    }
+                }
+            }
+            Movement::CharRight => {
+                if offset < len {
+                    Position::new(block, paragraph.next_char_boundary(offset))
+                } else {
+                    match next_paragraph(self, block) {
+                        Some(next) => Position::new(next, 0),
+                        None => position,
+                    }
+                }
+            }
             Movement::WordLeft => {
                 if offset == 0 {
                     match previous_paragraph(self, block) {
@@ -407,6 +435,44 @@ mod tests {
                 .move_position(Position::new(2, 0), Movement::ParagraphUp)
                 .unwrap(),
             Position::new(0, 0)
+        );
+    }
+
+    #[test]
+    fn char_movements_cross_paragraphs_and_multibyte_text() {
+        let mut document = Document::new();
+
+        let mut first = Paragraph::new();
+        first.push_text("aé", CharacterFormat::default()).unwrap();
+        document.push_paragraph(first).unwrap();
+
+        let mut second = Paragraph::new();
+        second.push_text("b", CharacterFormat::default()).unwrap();
+        document.push_paragraph(second).unwrap();
+
+        assert_eq!(
+            document
+                .move_position(Position::new(0, 3), Movement::CharLeft)
+                .unwrap(),
+            Position::new(0, 1)
+        );
+        assert_eq!(
+            document
+                .move_position(Position::new(0, 0), Movement::CharLeft)
+                .unwrap(),
+            Position::START
+        );
+        assert_eq!(
+            document
+                .move_position(Position::new(0, 3), Movement::CharRight)
+                .unwrap(),
+            Position::new(1, 0)
+        );
+        assert_eq!(
+            document
+                .move_position(Position::new(1, 1), Movement::CharRight)
+                .unwrap(),
+            Position::new(1, 1)
         );
     }
 }

@@ -27,7 +27,7 @@
 //! # }
 //! ```
 
-use crate::document::{Document, Paragraph};
+use crate::document::Document;
 use crate::editing::{ClipboardContent, Movement, Position, Selection, invalid_position};
 use crate::errors::Result;
 use crate::formatting::CharacterFormat;
@@ -144,10 +144,9 @@ impl Document {
                 }
 
                 if position.offset() > 0 {
-                    let start = previous_char_boundary(
-                        self.paragraph(position.block())?,
-                        position.offset(),
-                    );
+                    let start = self
+                        .paragraph(position.block())?
+                        .previous_char_boundary(position.offset());
                     let caret =
                         self.delete_range(Position::new(position.block(), start), position)?;
                     Ok(KeyboardResult::caret(caret))
@@ -183,8 +182,9 @@ impl Document {
 
                 let len = self.paragraph(position.block())?.text_len_bytes();
                 if position.offset() < len {
-                    let end =
-                        next_char_boundary(self.paragraph(position.block())?, position.offset());
+                    let end = self
+                        .paragraph(position.block())?
+                        .next_char_boundary(position.offset());
                     let caret =
                         self.delete_range(position, Position::new(position.block(), end))?;
                     Ok(KeyboardResult::caret(caret))
@@ -255,26 +255,10 @@ impl Document {
     }
 }
 
-fn previous_char_boundary(paragraph: &Paragraph, offset: usize) -> usize {
-    let mut index = offset.saturating_sub(1);
-    while index > 0 && !paragraph.is_char_boundary(index) {
-        index -= 1;
-    }
-    index
-}
-
-fn next_char_boundary(paragraph: &Paragraph, offset: usize) -> usize {
-    let len = paragraph.text_len_bytes();
-    let mut index = offset.saturating_add(1).min(len);
-    while index < len && !paragraph.is_char_boundary(index) {
-        index += 1;
-    }
-    index
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Paragraph;
 
     fn document() -> Document {
         let mut document = Document::new();

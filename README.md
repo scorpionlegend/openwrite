@@ -17,7 +17,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 5 | Images and media | Done |
 | 6 | HTML import and export | Done |
 | 7 | Advanced customization and animation integration | Done |
-| 8 | GUI demonstration application (optional) | Planned |
+| 8 | GUI demonstration application (optional) | Done |
 | 9 | Documentation, testing, optimization, release | Planned |
 
 ### What works today
@@ -52,13 +52,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Document templates and stationery (`DocumentTemplate`) with apply/instantiate and versioned JSON
 - Background image placement (repeat, size, position) and configurable layout margins
 - Animation playback controller (`AnimationPlayback`) with play/pause, rate, seek, loop tracking and frame selection
+- Optional egui GUI demo in `gui-demo/` for live editing, formatting, lists and media (separate crate, not an engine dependency)
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
 - Concrete GUI backends (Slint adapter)
-- A GUI demonstration application
 
 These are tracked as later phases; nothing in the list above is claimed to work.
 
@@ -99,6 +99,13 @@ Markdown/HTML-like markers with `--plain`. `render_commands` walks a
 `DocumentView` display list with a console `RenderBackend`. `editor_demo` is an
 interactive command-driven rich-text editor (type `/help` inside it).
 
+The optional GUI demo lives in its own crate so the engine stays GUI-free:
+
+```text
+cd gui-demo
+cargo run
+```
+
 ## Architecture
 
 ```text
@@ -111,16 +118,21 @@ OpenWrite/
 │   └── rendering.md
 ├── examples/
 │   ├── basic_document.rs
+│   ├── editor_demo.rs
 │   ├── preview.rs
 │   └── render_commands.rs
+├── gui-demo/            # optional egui desktop demo (separate crate)
+│   ├── Cargo.toml
+│   └── src/main.rs
 ├── src/
 │   ├── lib.rs
 │   ├── errors.rs
-│   ├── document/       # Document, Block, Paragraph, Inline, TextRun, decorations, limits
+│   ├── document/       # Document, Block, Paragraph, Inline, TextRun, decorations, templates
 │   ├── editing/        # positions, selections, edits, navigation, clipboard, history, formatting
 │   ├── formatting/     # Character and paragraph formatting data
-│   ├── html/           # Sanitized HTML import (export in progress)
+│   ├── html/           # Sanitized HTML import and email-compatible export
 │   ├── layout/         # block/inline layout, display lists, caret and selection geometry
+│   ├── media/          # media references, animation metadata and playback
 │   ├── rendering/      # RenderBackend trait and DocumentView
 │   ├── serialization/  # Versioned JSON format
 │   └── typography/     # fonts, bidi, shaping, fallback, measurement, line breaking
