@@ -144,6 +144,26 @@ impl FontRequest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FontFaceId(fontdb::ID);
 
+/// Vertical font metrics in em units.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct FontMetrics {
+    /// Distance from the baseline to the top of the line.
+    pub ascent: f32,
+    /// Distance from the baseline to the bottom of the line, as a positive
+    /// value.
+    pub descent: f32,
+    /// Recommended extra space between lines.
+    pub line_gap: f32,
+}
+
+impl FontMetrics {
+    /// Natural line height: ascent + descent + line gap.
+    #[must_use]
+    pub fn line_height(&self) -> f32 {
+        self.ascent + self.descent + self.line_gap
+    }
+}
+
 /// Descriptive information about a font face.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontFace {
@@ -300,6 +320,24 @@ impl FontManager {
     ) -> Option<T> {
         self.database.with_face_data(id.0, reader)
     }
+
+    /// Vertical metrics of a face in em units.
+    #[must_use]
+    pub fn metrics(&self, id: FontFaceId) -> Option<FontMetrics> {
+        self.with_face_data(id, |data, index| {
+            let face = rustybuzz::ttf_parser::Face::parse(data, index).ok()?;
+            let units_per_em = f32::from(face.units_per_em());
+            if units_per_em <= 0.0 {
+                return None;
+            }
+            Some(FontMetrics {
+                ascent: f32::from(face.ascender()) / units_per_em,
+                descent: (-f32::from(face.descender())).max(0.0) / units_per_em,
+                line_gap: f32::from(face.line_gap()) / units_per_em,
+            })
+        })
+        .flatten()
+    }
 }
 
 fn face_from_info(info: &fontdb::FaceInfo) -> FontFace {
@@ -382,5 +420,19 @@ mod tests {
                 .is_some()
         );
         assert!(manager.face(face.id).is_some());
+    }
+
+    #[test]
+    fn metrics_are_available_for_system_faces() {
+        let manager = FontManager::with_system_fonts();
+        if manager.is_empty() {
+            return;
+        }
+
+        let face = manager.find(&FontRequest::default()).expect("face");
+        let metrics = manager.metrics(face.id).expect("metrics");
+        assert!(metrics.ascent > 0.0);
+        assert!(metrics.descent >= 0.0);
+        assert!(metrics.line_height() > 0.0);
     }
 }

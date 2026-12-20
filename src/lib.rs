@@ -40,6 +40,7 @@ pub mod document;
 pub mod editing;
 pub mod errors;
 pub mod formatting;
+pub mod layout;
 pub mod serialization;
 pub mod typography;
 
@@ -52,9 +53,12 @@ pub use errors::{Error, Result};
 pub use formatting::{
     CharacterFormat, Color, LineSpacing, ListFormat, ListKind, ParagraphFormat, TextAlignment,
 };
+pub use layout::{
+    BlockBox, DocumentLayout, LayoutOptions, LineBox, PositionedGlyph, PositionedRun, Rect,
+};
 pub use serialization::json::{from_json, to_json, to_json_pretty};
 pub use typography::{
-    BidiRun, FontFace, FontFaceId, FontFamily, FontManager, FontRequest, FontStyle, FontWeight,
-    LineLayout, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLine, TextMetrics,
-    TextShaper, bidi_runs,
+    BidiRun, FontFace, FontFaceId, FontFamily, FontManager, FontMetrics, FontRequest, FontStyle,
+    FontWeight, LineLayout, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLine,
+    TextMetrics, TextShaper, bidi_runs,
 };

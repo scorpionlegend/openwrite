@@ -13,7 +13,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 1 | Project foundation and core document model | Done |
 | 2 | Text editing, cursor, selection, undo/redo | Done |
 | 3 | Formatting and typography | Done |
-| 4 | Document layout and rendering interfaces | Planned |
+| 4 | Document layout and rendering interfaces | In progress |
 | 5 | Images and media | Planned |
 | 6 | HTML import and export | Planned |
 | 7 | Advanced customization and animation integration | Planned |
@@ -38,12 +38,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Grapheme/script segmentation and font-fallback shaping with `TextShaper` (Rustybuzz)
 - Text measurement and UAX #14 line breaking with grapheme-safe overflow handling
 - Bidirectional text analysis with run levels, visual run ordering and language-aware shaping
+- Block and inline layout (`Document::layout`) producing positioned blocks, lines, runs and glyphs
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
-- Block layout and rendering backends
+- Rendering backends
 - Rendering backends
 - Images, GIFs and other media
 - HTML import/export

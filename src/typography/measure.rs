@@ -123,6 +123,28 @@ impl TextShaper {
         validate_positive("max width", max_width_pt)?;
 
         let shaped = self.shape(text, request);
+        self.break_lines_shaped(text, shaped, font_size_pt, max_width_pt)
+    }
+
+    /// Wraps text that has already been shaped.
+    ///
+    /// This avoids shaping twice when a caller already has a [`ShapedText`],
+    /// for example during document layout.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidDocument`] when the font size or maximum width
+    /// is not finite and positive.
+    pub fn break_lines_shaped(
+        &self,
+        text: &str,
+        shaped: ShapedText,
+        font_size_pt: f32,
+        max_width_pt: f32,
+    ) -> Result<LineLayout> {
+        validate_positive("font size", font_size_pt)?;
+        validate_positive("max width", max_width_pt)?;
+
         let glyphs = shaped.glyphs();
         let mut ranges: Vec<Range<usize>> = Vec::new();
 
