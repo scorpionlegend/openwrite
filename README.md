@@ -91,11 +91,13 @@ cargo run --example basic_document
 cargo run --example preview
 cargo run --example preview -- --plain
 cargo run --example render_commands
+cargo run --example editor_demo
 ```
 
 `preview` renders a sample document in the terminal using ANSI styling, or
 Markdown/HTML-like markers with `--plain`. `render_commands` walks a
-`DocumentView` display list with a console `RenderBackend`.
+`DocumentView` display list with a console `RenderBackend`. `editor_demo` is an
+interactive command-driven rich-text editor (type `/help` inside it).
 
 ## Architecture
 
