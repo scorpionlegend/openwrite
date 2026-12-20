@@ -227,6 +227,15 @@ impl FontManager {
         self.database.faces().map(face_from_info).collect()
     }
 
+    /// IDs of all loaded faces.
+    #[must_use]
+    pub fn face_ids(&self) -> Vec<FontFaceId> {
+        self.database
+            .faces()
+            .map(|info| FontFaceId(info.id))
+            .collect()
+    }
+
     /// Information about one face.
     #[must_use]
     pub fn face(&self, id: FontFaceId) -> Option<FontFace> {

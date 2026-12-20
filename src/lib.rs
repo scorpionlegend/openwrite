@@ -54,5 +54,6 @@ pub use formatting::{
 };
 pub use serialization::json::{from_json, to_json, to_json_pretty};
 pub use typography::{
-    FontFace, FontFaceId, FontFamily, FontManager, FontRequest, FontStyle, FontWeight,
+    FontFace, FontFaceId, FontFamily, FontManager, FontRequest, FontStyle, FontWeight, ShapedGlyph,
+    ShapedRun, ShapedText, TextShaper,
 };
