@@ -6,6 +6,7 @@
 
 mod clipboard;
 mod edit;
+mod keyboard;
 mod navigation;
 mod position;
 mod selection;
@@ -13,6 +14,7 @@ mod selection;
 use crate::errors::Error;
 
 pub use clipboard::ClipboardContent;
+pub use keyboard::{KeyboardCommand, KeyboardResult};
 pub use navigation::Movement;
 pub use position::Position;
 pub use selection::{Selection, SelectionDirection};

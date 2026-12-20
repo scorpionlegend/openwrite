@@ -30,6 +30,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Cursor and selection positions (`Position`, `Selection`) with UTF-8 boundary checks and clamping
 - Word and paragraph navigation with Unicode word boundaries
 - Clipboard payload with copy, cut, paste and plain-text paste integration points
+- Keyboard command layer for typing, Backspace/Delete, paragraph breaks, movement, select-all and clipboard operations
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
