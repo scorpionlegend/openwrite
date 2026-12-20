@@ -184,7 +184,7 @@ fn layout_paragraph(
         let mut measured: Vec<MeasuredGlyph<'_>> = Vec::new();
         for index in line.glyph_range.clone() {
             let glyph = &shaped.glyphs()[index];
-            let Some(font) = font_for_glyph(shaped, index) else {
+            let Some((font, level)) = run_for_glyph(shaped, index) else {
                 continue;
             };
             let character_format = format_at_cluster(&source, glyph.cluster).unwrap_or(&fallback);
@@ -194,6 +194,7 @@ fn layout_paragraph(
             measured.push(MeasuredGlyph {
                 glyph,
                 font,
+                level,
                 format: character_format,
                 size_pt,
                 advance: glyph.x_advance * size_pt,
@@ -267,7 +268,9 @@ fn layout_paragraph(
         let mut pen = x;
         for item in measured {
             let needs_run = match runs.last() {
-                Some(run) => run.font != item.font || run.format != *item.format,
+                Some(run) => {
+                    run.font != item.font || run.format != *item.format || run.level != item.level
+                }
                 None => true,
             };
             if needs_run {
@@ -275,6 +278,7 @@ fn layout_paragraph(
                     font: item.font,
                     format: item.format.clone(),
                     size_pt: item.size_pt,
+                    level: item.level,
                     text_range: item.glyph.cluster..item.glyph.cluster,
                     glyphs: Vec::new(),
                 });
@@ -323,6 +327,7 @@ struct SourceRun {
 struct MeasuredGlyph<'a> {
     glyph: &'a ShapedGlyph,
     font: FontFaceId,
+    level: u8,
     format: &'a CharacterFormat,
     size_pt: f32,
     advance: f32,
@@ -353,12 +358,12 @@ fn format_at_cluster(runs: &[SourceRun], cluster: usize) -> Option<&CharacterFor
         .map(|run| &run.format)
 }
 
-fn font_for_glyph(shaped: &ShapedText, index: usize) -> Option<FontFaceId> {
+fn run_for_glyph(shaped: &ShapedText, index: usize) -> Option<(FontFaceId, u8)> {
     shaped
         .runs()
         .iter()
         .find(|run| run.glyph_range.contains(&index))
-        .map(|run| run.font)
+        .map(|run| (run.font, run.level))
 }
 
 fn is_space_at(text: &str, cluster: usize) -> bool {

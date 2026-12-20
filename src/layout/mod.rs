@@ -9,6 +9,7 @@ mod display_list;
 mod engine;
 mod geometry;
 mod model;
+mod selection_geometry;
 
 pub use display_list::{DisplayCommand, DisplayGlyph, DisplayList, DisplayText};
 pub use engine::LayoutOptions;

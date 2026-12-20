@@ -10,6 +10,7 @@ use crate::document::{Background, Border};
 use crate::formatting::CharacterFormat;
 use crate::layout::Rect;
 use crate::typography::FontFaceId;
+use crate::typography::TextDirection;
 
 /// The laid-out form of a document.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -127,10 +128,20 @@ pub struct PositionedRun {
     pub format: CharacterFormat,
     /// Font size in points used for this run.
     pub size_pt: f32,
+    /// Bidirectional embedding level of the run.
+    pub level: u8,
     /// Source byte range covered by the run.
     pub text_range: Range<usize>,
     /// Positioned glyphs in the run's visual order.
     pub glyphs: Vec<PositionedGlyph>,
+}
+
+impl PositionedRun {
+    /// Display direction implied by the embedding level.
+    #[must_use]
+    pub fn direction(&self) -> TextDirection {
+        TextDirection::from_level(self.level)
+    }
 }
 
 /// A glyph with its absolute pen position.
