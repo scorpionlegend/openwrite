@@ -9,8 +9,12 @@ keywords = ["rich-text", "editor", "document", "text"]
 categories = ["text-processing"]
 
 [dependencies]
+ammonia = "4.2"
+csscolorparser = "0.9"
+ego-tree = "0.11"
 fontdb = "0.24"
 rustybuzz = "0.20"
+scraper = "0.29"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"

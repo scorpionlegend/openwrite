@@ -40,6 +40,7 @@ pub mod document;
 pub mod editing;
 pub mod errors;
 pub mod formatting;
+pub mod html;
 pub mod layout;
 pub mod media;
 pub mod rendering;
@@ -58,6 +59,7 @@ pub use errors::{Error, Result};
 pub use formatting::{
     CharacterFormat, Color, LineSpacing, ListFormat, ListKind, ParagraphFormat, TextAlignment,
 };
+pub use html::{from_html, from_html_with_limits};
 pub use layout::{
     BlockBox, DisplayCommand, DisplayGlyph, DisplayList, DisplayText, DocumentLayout,
     LayoutOptions, LineBox, PositionedGlyph, PositionedRun, Rect,

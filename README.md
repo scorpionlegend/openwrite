@@ -15,7 +15,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 3 | Formatting and typography | Done |
 | 4 | Document layout and rendering interfaces | Done |
 | 5 | Images and media | Done |
-| 6 | HTML import and export | Planned |
+| 6 | HTML import and export | In progress |
 | 7 | Advanced customization and animation integration | Planned |
 | 8 | GUI demonstration application (optional) | Planned |
 | 9 | Documentation, testing, optimization, release | Planned |
@@ -47,13 +47,14 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - GIF-style animation metadata (frames, delays, loop count) with a playback cursor
 - Media alignment, aspect-ratio sizing, square text wrapping and alternative text
 - Validated media references with a scheme allowlist, MIME/kind checks and safe data URIs
+- Sanitized HTML import (`from_html`) with formatting, inline CSS, links, images and lists
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
 - Concrete GUI backends (Slint adapter)
-- HTML import/export
+- HTML export
 - Document templates and custom stationery
 - A GUI demonstration application
 
@@ -113,6 +114,7 @@ OpenWrite/
 │   ├── document/       # Document, Block, Paragraph, Inline, TextRun, decorations, limits
 │   ├── editing/        # positions, selections, edits, navigation, clipboard, history, formatting
 │   ├── formatting/     # Character and paragraph formatting data
+│   ├── html/           # Sanitized HTML import (export in progress)
 │   ├── layout/         # block/inline layout, display lists, caret and selection geometry
 │   ├── rendering/      # RenderBackend trait and DocumentView
 │   ├── serialization/  # Versioned JSON format
@@ -138,6 +140,8 @@ OpenWrite keeps its dependency set small:
 - [`unicode-script`](https://crates.io/crates/unicode-script) for script segmentation
 - [`unicode-linebreak`](https://crates.io/crates/unicode-linebreak) for UAX #14 line-break opportunities
 - [`unicode-bidi`](https://crates.io/crates/unicode-bidi) for bidirectional text analysis
+- [`ammonia`](https://crates.io/crates/ammonia) and [`scraper`](https://crates.io/crates/scraper) for sanitized HTML import
+- [`csscolorparser`](https://crates.io/crates/csscolorparser) for inline CSS colors
 
 Later phases will evaluate established Rust libraries for Unicode segmentation, font discovery, shaping and layout rather than reimplementing them.
 
