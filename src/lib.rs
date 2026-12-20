@@ -59,7 +59,10 @@ pub use errors::{Error, Result};
 pub use formatting::{
     CharacterFormat, Color, LineSpacing, ListFormat, ListKind, ParagraphFormat, TextAlignment,
 };
-pub use html::{from_html, from_html_with_limits};
+pub use html::{
+    HtmlExportOptions, from_html, from_html_with_limits, to_html, to_html_fragment,
+    to_html_with_options,
+};
 pub use layout::{
     BlockBox, DisplayCommand, DisplayGlyph, DisplayList, DisplayText, DocumentLayout,
     LayoutOptions, LineBox, PositionedGlyph, PositionedRun, Rect,

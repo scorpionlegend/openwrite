@@ -106,6 +106,7 @@ fn sanitize(html: &str) -> String {
             "strong",
             "sub",
             "sup",
+            "title",
             "u",
             "ul",
         ]))

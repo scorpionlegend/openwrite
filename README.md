@@ -15,7 +15,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 3 | Formatting and typography | Done |
 | 4 | Document layout and rendering interfaces | Done |
 | 5 | Images and media | Done |
-| 6 | HTML import and export | In progress |
+| 6 | HTML import and export | Done |
 | 7 | Advanced customization and animation integration | Planned |
 | 8 | GUI demonstration application (optional) | Planned |
 | 9 | Documentation, testing, optimization, release | Planned |
@@ -48,13 +48,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Media alignment, aspect-ratio sizing, square text wrapping and alternative text
 - Validated media references with a scheme allowlist, MIME/kind checks and safe data URIs
 - Sanitized HTML import (`from_html`) with formatting, inline CSS, links, images and lists
+- Email-compatible HTML export (`to_html`, `to_html_fragment`) with inline CSS, escaping, lists, media and document decorations
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
 - Concrete GUI backends (Slint adapter)
-- HTML export
 - Document templates and custom stationery
 - A GUI demonstration application
 
@@ -103,6 +103,7 @@ OpenWrite/
 ├── README.md
 ├── docs/
 │   ├── architecture.md
+│   ├── html.md
 │   └── rendering.md
 ├── examples/
 │   ├── basic_document.rs
