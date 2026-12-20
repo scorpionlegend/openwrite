@@ -57,7 +57,8 @@ pub use formatting::{
     CharacterFormat, Color, LineSpacing, ListFormat, ListKind, ParagraphFormat, TextAlignment,
 };
 pub use layout::{
-    BlockBox, DocumentLayout, LayoutOptions, LineBox, PositionedGlyph, PositionedRun, Rect,
+    BlockBox, DisplayCommand, DisplayGlyph, DisplayList, DisplayText, DocumentLayout,
+    LayoutOptions, LineBox, PositionedGlyph, PositionedRun, Rect,
 };
 pub use serialization::json::{from_json, to_json, to_json_pretty};
 pub use typography::{

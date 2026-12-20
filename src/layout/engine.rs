@@ -274,6 +274,7 @@ fn layout_paragraph(
                 runs.push(PositionedRun {
                     font: item.font,
                     format: item.format.clone(),
+                    size_pt: item.size_pt,
                     text_range: item.glyph.cluster..item.glyph.cluster,
                     glyphs: Vec::new(),
                 });

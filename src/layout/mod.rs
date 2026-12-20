@@ -5,10 +5,12 @@
 //! GUI framework is involved; rendering backends consume the resulting
 //! [`DocumentLayout`].
 
+mod display_list;
 mod engine;
 mod geometry;
 mod model;
 
+pub use display_list::{DisplayCommand, DisplayGlyph, DisplayList, DisplayText};
 pub use engine::LayoutOptions;
 pub use geometry::Rect;
 pub use model::{BlockBox, DocumentLayout, LineBox, PositionedGlyph, PositionedRun};

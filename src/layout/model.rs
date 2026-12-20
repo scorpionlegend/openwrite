@@ -125,6 +125,8 @@ pub struct PositionedRun {
     pub font: FontFaceId,
     /// Source character formatting.
     pub format: CharacterFormat,
+    /// Font size in points used for this run.
+    pub size_pt: f32,
     /// Source byte range covered by the run.
     pub text_range: Range<usize>,
     /// Positioned glyphs in the run's visual order.

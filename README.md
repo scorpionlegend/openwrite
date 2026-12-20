@@ -40,6 +40,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Bidirectional text analysis with run levels, visual run ordering and language-aware shaping
 - Block and inline layout (`Document::layout`) producing positioned blocks, lines, runs and glyphs
 - Headers and footers, background color/image references and decorative borders in document layout
+- GUI-independent display lists (`DocumentLayout::display_list`) with background, border, clipping and positioned text commands
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 

@@ -1,0 +1,354 @@
+//! GUI-independent display lists.
+//!
+//! A [`DisplayList`] is an ordered set of painting commands produced from a
+//! [`DocumentLayout`]. Rendering backends (Slint, other GUI frameworks or
+//! custom interfaces) translate commands into their own drawing APIs; the
+//! engine stays free of GUI dependencies.
+
+use std::ops::Range;
+
+use crate::document::BorderStyle;
+use crate::formatting::Color;
+use crate::layout::{BlockBox, DocumentLayout, Rect};
+use crate::typography::FontFaceId;
+
+/// An ordered list of painting commands.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DisplayList {
+    commands: Vec<DisplayCommand>,
+    width: f32,
+    height: f32,
+}
+
+impl DisplayList {
+    pub(crate) fn new(commands: Vec<DisplayCommand>, width: f32, height: f32) -> Self {
+        Self {
+            commands,
+            width,
+            height,
+        }
+    }
+
+    /// Painting commands in back-to-front order.
+    #[must_use]
+    pub fn commands(&self) -> &[DisplayCommand] {
+        &self.commands
+    }
+
+    /// Width of the painted area in points.
+    #[must_use]
+    pub fn width(&self) -> f32 {
+        self.width
+    }
+
+    /// Height of the painted area in points.
+    #[must_use]
+    pub fn height(&self) -> f32 {
+        self.height
+    }
+
+    /// Whether there are no commands.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.commands.is_empty()
+    }
+}
+
+/// A single painting command.
+///
+/// The enum is non-exhaustive so more commands (images, selection highlights,
+/// caret markers) can be added without breaking backends.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum DisplayCommand {
+    /// Fill a rectangle with a solid color.
+    FillRect {
+        /// Rectangle to fill.
+        rect: Rect,
+        /// Fill color.
+        color: Color,
+    },
+    /// Stroke a decorative border inside a rectangle.
+    DrawBorder {
+        /// Outer rectangle.
+        rect: Rect,
+        /// Line width in points.
+        width: f32,
+        /// Line color.
+        color: Color,
+        /// Line style.
+        style: BorderStyle,
+    },
+    /// Draw a background image reference.
+    DrawBackgroundImage {
+        /// Area to cover.
+        rect: Rect,
+        /// Opaque image resource reference.
+        source: String,
+    },
+    /// Draw a positioned text run.
+    DrawText(DisplayText),
+    /// Restrict subsequent drawing to a rectangle.
+    PushClip {
+        /// Clip rectangle.
+        rect: Rect,
+    },
+    /// Restore the previous clip.
+    PopClip,
+}
+
+/// A positioned text run ready for a backend to draw.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DisplayText {
+    /// Font containing the glyphs.
+    pub font: FontFaceId,
+    /// Font size in points.
+    pub size_pt: f32,
+    /// Text color.
+    pub color: Color,
+    /// Whether to draw an underline.
+    pub underline: bool,
+    /// Whether to draw a strikethrough.
+    pub strikethrough: bool,
+    /// Hyperlink target, if the run is linked.
+    pub hyperlink: Option<String>,
+    /// Source text range.
+    pub text_range: Range<usize>,
+    /// Glyphs in visual order.
+    pub glyphs: Vec<DisplayGlyph>,
+}
+
+/// A glyph inside a display-list text run.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DisplayGlyph {
+    /// Glyph identifier in the run's font.
+    pub glyph_id: u32,
+    /// Source byte offset of the glyph's cluster.
+    pub cluster: usize,
+    /// Absolute horizontal position.
+    pub x: f32,
+    /// Absolute baseline position.
+    pub y: f32,
+    /// Horizontal advance in points.
+    pub advance: f32,
+}
+
+impl DocumentLayout {
+    /// Builds a display list from this layout.
+    ///
+    /// The background is painted first, then the border, then clipped text
+    /// runs from the header, body and footer.
+    #[must_use]
+    pub fn display_list(&self) -> DisplayList {
+        let page = Rect::new(0.0, 0.0, self.width(), self.height());
+        let mut commands = Vec::new();
+
+        if let Some(color) = self.background().color {
+            commands.push(DisplayCommand::FillRect { rect: page, color });
+        }
+        if let Some(source) = &self.background().image {
+            commands.push(DisplayCommand::DrawBackgroundImage {
+                rect: page,
+                source: source.clone(),
+            });
+        }
+        if let Some(border) = self.border() {
+            commands.push(DisplayCommand::DrawBorder {
+                rect: page,
+                width: border.width_pt,
+                color: border.color,
+                style: border.style,
+            });
+        }
+
+        let content = match self.border() {
+            Some(border) => {
+                let inset = border.inset_pt();
+                Rect::new(
+                    inset,
+                    inset,
+                    (self.width() - inset * 2.0).max(0.0),
+                    (self.height() - inset * 2.0).max(0.0),
+                )
+            }
+            None => page,
+        };
+        commands.push(DisplayCommand::PushClip { rect: content });
+
+        for block in self
+            .header()
+            .iter()
+            .chain(self.blocks())
+            .chain(self.footer())
+        {
+            push_block(&mut commands, block);
+        }
+
+        commands.push(DisplayCommand::PopClip);
+        DisplayList::new(commands, self.width(), self.height())
+    }
+}
+
+fn push_block(commands: &mut Vec<DisplayCommand>, block: &BlockBox) {
+    for line in &block.lines {
+        for run in &line.runs {
+            if run.glyphs.is_empty() {
+                continue;
+            }
+            commands.push(DisplayCommand::DrawText(DisplayText {
+                font: run.font,
+                size_pt: run.size_pt,
+                color: run.format.color.unwrap_or(Color::BLACK),
+                underline: run.format.underline,
+                strikethrough: run.format.strikethrough,
+                hyperlink: run.format.hyperlink.clone(),
+                text_range: run.text_range.clone(),
+                glyphs: run
+                    .glyphs
+                    .iter()
+                    .map(|glyph| DisplayGlyph {
+                        glyph_id: glyph.glyph_id,
+                        cluster: glyph.cluster,
+                        x: glyph.x,
+                        y: glyph.y,
+                        advance: glyph.advance,
+                    })
+                    .collect(),
+            }));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Border, CharacterFormat, Color, Document, FontManager, LayoutOptions, Paragraph, TextShaper,
+    };
+
+    fn paragraph(text: &str) -> Paragraph {
+        let mut paragraph = Paragraph::new();
+        paragraph
+            .push_text(text, CharacterFormat::default())
+            .unwrap();
+        paragraph
+    }
+
+    #[test]
+    fn empty_layout_still_has_page_clip() {
+        let layout = DocumentLayout::default();
+        let list = layout.display_list();
+
+        assert_eq!(list.commands().len(), 2);
+        assert!(matches!(
+            list.commands()[0],
+            DisplayCommand::PushClip { .. }
+        ));
+        assert_eq!(list.commands()[1], DisplayCommand::PopClip);
+    }
+
+    #[test]
+    fn background_border_and_image_are_emitted_in_order() {
+        let shaper = TextShaper::new(FontManager::new());
+        let mut document = Document::new();
+        document.push_paragraph(paragraph("text")).unwrap();
+        document.background_mut().color = Some(Color::rgb(1, 2, 3));
+        document.background_mut().image = Some("paper.png".into());
+        document
+            .set_border(Some(Border::new(2.0).with_padding_pt(4.0)))
+            .unwrap();
+
+        let layout = document
+            .layout(&shaper, &LayoutOptions::new(200.0))
+            .unwrap();
+        let list = layout.display_list();
+
+        assert!(matches!(
+            list.commands()[0],
+            DisplayCommand::FillRect { .. }
+        ));
+        assert!(matches!(
+            list.commands()[1],
+            DisplayCommand::DrawBackgroundImage { .. }
+        ));
+        assert!(matches!(
+            list.commands()[2],
+            DisplayCommand::DrawBorder { .. }
+        ));
+        assert!(matches!(
+            list.commands()[3],
+            DisplayCommand::PushClip { .. }
+        ));
+        assert_eq!(list.commands().last(), Some(&DisplayCommand::PopClip));
+    }
+
+    #[test]
+    fn clip_is_inset_by_border_and_padding() {
+        let shaper = TextShaper::new(FontManager::new());
+        let mut document = Document::new();
+        document.push_paragraph(paragraph("text")).unwrap();
+        document
+            .set_border(Some(Border::new(2.0).with_padding_pt(4.0)))
+            .unwrap();
+
+        let layout = document
+            .layout(&shaper, &LayoutOptions::new(200.0))
+            .unwrap();
+        let list = layout.display_list();
+
+        let clip = list
+            .commands()
+            .iter()
+            .find_map(|command| match command {
+                DisplayCommand::PushClip { rect } => Some(*rect),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(clip.x, 6.0);
+        assert_eq!(clip.y, 6.0);
+        assert_eq!(clip.width, 188.0);
+    }
+
+    #[test]
+    fn text_runs_become_text_commands() {
+        let shaper = TextShaper::with_system_fonts();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let mut document = Document::new();
+        let mut formatted = Paragraph::new();
+        formatted
+            .push_text(
+                "link",
+                CharacterFormat::default()
+                    .with_underline(true)
+                    .with_strikethrough(true)
+                    .with_color(Color::rgb(10, 20, 30))
+                    .with_hyperlink("https://example.com"),
+            )
+            .unwrap();
+        document.push_paragraph(formatted).unwrap();
+
+        let layout = document
+            .layout(&shaper, &LayoutOptions::new(300.0))
+            .unwrap();
+        let list = layout.display_list();
+
+        let text = list
+            .commands()
+            .iter()
+            .find_map(|command| match command {
+                DisplayCommand::DrawText(text) => Some(text),
+                _ => None,
+            })
+            .expect("text command");
+
+        assert_eq!(text.color, Color::rgb(10, 20, 30));
+        assert!(text.underline);
+        assert!(text.strikethrough);
+        assert_eq!(text.hyperlink.as_deref(), Some("https://example.com"));
+        assert!(text.size_pt > 0.0);
+        assert!(!text.glyphs.is_empty());
+    }
+}
