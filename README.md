@@ -36,12 +36,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Formatting commands for every character and paragraph attribute, including validated hyperlinks
 - Font discovery and management (`FontManager`) for system fonts, font files, directories and in-memory data
 - Grapheme/script segmentation and font-fallback shaping with `TextShaper` (Rustybuzz)
+- Text measurement and UAX #14 line breaking with grapheme-safe overflow handling
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
-- Text measurement, line breaking and layout
+- Block layout and rendering backends
 - Rendering backends
 - Images, GIFs and other media
 - HTML import/export
@@ -118,6 +119,7 @@ OpenWrite keeps its dependency set small:
 - [`fontdb`](https://crates.io/crates/fontdb) for cross-platform font discovery
 - [`rustybuzz`](https://crates.io/crates/rustybuzz) for text shaping
 - [`unicode-script`](https://crates.io/crates/unicode-script) for script segmentation
+- [`unicode-linebreak`](https://crates.io/crates/unicode-linebreak) for UAX #14 line-break opportunities
 
 Later phases will evaluate established Rust libraries for Unicode segmentation, font discovery, shaping and layout rather than reimplementing them.
 
