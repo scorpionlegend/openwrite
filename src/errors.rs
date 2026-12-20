@@ -50,6 +50,14 @@ pub enum Error {
         offset: usize,
     },
 
+    /// A transaction is already open in the history.
+    #[error("a transaction is already in progress")]
+    TransactionInProgress,
+
+    /// No transaction is open in the history.
+    #[error("no transaction is in progress")]
+    NoActiveTransaction,
+
     /// JSON (de)serialization failed.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),

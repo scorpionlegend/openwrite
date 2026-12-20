@@ -31,13 +31,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Word and paragraph navigation with Unicode word boundaries
 - Clipboard payload with copy, cut, paste and plain-text paste integration points
 - Keyboard command layer for typing, Backspace/Delete, paragraph breaks, movement, select-all and clipboard operations
+- Undo/redo with grouped transactions and bounded history
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
-- Fine-grained text editing, selection operations and undo/redo
-- Undo/redo
+- Multiple formatting ranges and higher-level formatting commands
 - Font loading, shaping and text layout
 - Rendering backends
 - Images, GIFs and other media

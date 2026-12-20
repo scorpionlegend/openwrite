@@ -44,7 +44,7 @@ pub mod serialization;
 
 pub use document::{Block, Document, DocumentMetadata, Inline, Limits, Paragraph, TextRun};
 pub use editing::{
-    ClipboardContent, KeyboardCommand, KeyboardResult, Movement, Position, Selection,
+    ClipboardContent, History, KeyboardCommand, KeyboardResult, Movement, Position, Selection,
     SelectionDirection,
 };
 pub use errors::{Error, Result};
