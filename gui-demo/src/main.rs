@@ -15,9 +15,9 @@
 use eframe::egui;
 
 use openwrite::{
-    Block, CharacterFormat, CharacterFormatChange, ClipboardContent, Color, Document, History,
-    KeyboardCommand, LayoutOptions, ListFormat, ListKind, MediaBlock, MediaRef, Movement,
-    ParagraphFormatChange, Position, Selection, TextAlignment, TextShaper, to_html,
+    Block, CharacterFormat, CharacterFormatChange, ClipboardContent, Color, Document, FontRequest,
+    FontStyle, History, KeyboardCommand, LayoutOptions, ListFormat, ListKind, MediaBlock, MediaRef,
+    Movement, ParagraphFormatChange, Position, Selection, TextAlignment, TextShaper, to_html,
 };
 
 fn main() -> eframe::Result {
@@ -28,7 +28,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "OpenWrite GUI Demo",
         options,
-        Box::new(|_cc| Ok(Box::new(DemoApp::new()))),
+        Box::new(|cc| Ok(Box::new(DemoApp::new(cc)))),
     )
 }
 
@@ -41,10 +41,14 @@ struct DemoApp {
     shaper: TextShaper,
     dragging: Option<Position>,
     editing: bool,
+    has_italic_font: bool,
 }
 
 impl DemoApp {
-    fn new() -> Self {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let shaper = TextShaper::with_system_fonts();
+        let has_italic_font = install_italic_font(cc, &shaper);
+
         let mut document = Document::new();
         let mut paragraph = openwrite::Paragraph::new();
         paragraph
@@ -64,9 +68,10 @@ impl DemoApp {
             history: History::new(),
             typing: CharacterFormat::default(),
             clipboard: None,
-            shaper: TextShaper::with_system_fonts(),
+            shaper,
             dragging: None,
             editing: true,
+            has_italic_font,
         }
     }
 
@@ -480,7 +485,12 @@ impl DemoApp {
                         .color
                         .map(to_color32)
                         .unwrap_or(egui::Color32::BLACK);
-                    let font = egui::FontId::proportional(run.size_pt);
+                    let family = if run.format.italic && self.has_italic_font {
+                        egui::FontFamily::Name("italic".into())
+                    } else {
+                        egui::FontFamily::Proportional
+                    };
+                    let font = egui::FontId::new(run.size_pt, family);
                     let position = origin + egui::vec2(min_x, baseline);
                     let text_origin = position + egui::vec2(0.0, run.size_pt * 0.2);
 
@@ -588,6 +598,41 @@ fn move_command(movement: Movement, extend: bool) -> KeyboardCommand {
     } else {
         KeyboardCommand::Move(movement)
     }
+}
+
+fn install_italic_font(cc: &eframe::CreationContext<'_>, shaper: &TextShaper) -> bool {
+    let Some(face) = shaper
+        .fonts()
+        .find(&FontRequest::default().with_style(FontStyle::Italic))
+    else {
+        return false;
+    };
+    let Some((index, data)) = shaper
+        .fonts()
+        .with_face_data(face.id, |data, index| (index, data.to_vec()))
+    else {
+        return false;
+    };
+    if index != 0 {
+        return false;
+    }
+
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "openwrite-italic".into(),
+        std::sync::Arc::new(egui::FontData::from_owned(data)),
+    );
+    let mut family = fonts
+        .families
+        .get(&egui::FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    family.insert(0, "openwrite-italic".into());
+    fonts
+        .families
+        .insert(egui::FontFamily::Name("italic".into()), family);
+    cc.egui_ctx.set_fonts(fonts);
+    true
 }
 
 fn to_color32(color: Color) -> egui::Color32 {
