@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use crate::document::{Document, Inline, Paragraph};
+use crate::document::{Block, Document, Inline, Paragraph};
 use crate::errors::{Error, Result};
 use crate::formatting::{CharacterFormat, LineSpacing, TextAlignment};
 use crate::layout::{BlockBox, DocumentLayout, LineBox, PositionedGlyph, PositionedRun, Rect};
@@ -72,29 +72,60 @@ impl Document {
             ));
         }
 
-        let mut blocks = Vec::new();
-        let mut y = 0.0f32;
-
-        for (index, block) in self.blocks().iter().enumerate() {
-            let Some(paragraph) = block.as_paragraph() else {
-                continue;
-            };
-            let format = paragraph.format();
-
-            y += format.space_before_pt.max(0.0);
-            let block_top = y;
-            let lines = layout_paragraph(paragraph, block_top, shaper, options)?;
-            let block_height: f32 = lines.iter().map(|line| line.rect.height).sum();
-            blocks.push(BlockBox {
-                block_index: index,
-                rect: Rect::new(0.0, block_top, options.width_pt, block_height),
-                lines,
-            });
-            y += block_height + format.space_after_pt.max(0.0);
+        let border = self.border();
+        let inset = border.map_or(0.0, |border| border.inset_pt());
+        let content_width = options.width_pt - inset * 2.0;
+        if content_width <= 0.0 {
+            return Err(Error::InvalidDocument(
+                "border and padding leave no content width".into(),
+            ));
         }
 
-        Ok(DocumentLayout::new(blocks, options.width_pt, y))
+        let mut y = inset;
+        let header = layout_blocks(self.header(), shaper, options, inset, content_width, &mut y)?;
+        let blocks = layout_blocks(self.blocks(), shaper, options, inset, content_width, &mut y)?;
+        let footer = layout_blocks(self.footer(), shaper, options, inset, content_width, &mut y)?;
+        let height = y + inset;
+
+        Ok(DocumentLayout::new(
+            header,
+            blocks,
+            footer,
+            self.background().clone(),
+            self.border().cloned(),
+            options.width_pt,
+            height,
+        ))
     }
+}
+
+fn layout_blocks(
+    blocks: &[Block],
+    shaper: &TextShaper,
+    options: &LayoutOptions,
+    left: f32,
+    width: f32,
+    y: &mut f32,
+) -> Result<Vec<BlockBox>> {
+    let mut output = Vec::new();
+    for (index, block) in blocks.iter().enumerate() {
+        let Some(paragraph) = block.as_paragraph() else {
+            continue;
+        };
+        let format = paragraph.format();
+
+        *y += format.space_before_pt.max(0.0);
+        let block_top = *y;
+        let lines = layout_paragraph(paragraph, block_top, shaper, options, left, width)?;
+        let block_height: f32 = lines.iter().map(|line| line.rect.height).sum();
+        output.push(BlockBox {
+            block_index: index,
+            rect: Rect::new(left, block_top, width, block_height),
+            lines,
+        });
+        *y += block_height + format.space_after_pt.max(0.0);
+    }
+    Ok(output)
 }
 
 fn layout_paragraph(
@@ -102,6 +133,8 @@ fn layout_paragraph(
     top: f32,
     shaper: &TextShaper,
     options: &LayoutOptions,
+    left: f32,
+    width: f32,
 ) -> Result<Vec<LineBox>> {
     let format = paragraph.format();
     let text = paragraph.text();
@@ -112,7 +145,7 @@ fn layout_paragraph(
         .as_ref()
         .map_or(0.0, |list| (list.level as f32 + 1.0) * 18.0);
     let content_width =
-        (options.width_pt - format.indent_start_pt - format.indent_end_pt - list_indent).max(1.0);
+        (width - format.indent_start_pt - format.indent_end_pt - list_indent).max(1.0);
 
     let line_layout =
         shaper.break_lines_shaped(&text, shaped, options.font_size_pt, content_width)?;
@@ -145,8 +178,8 @@ fn layout_paragraph(
         } else {
             0.0
         };
-        let base_x = format.indent_start_pt + list_indent + first_indent;
-        let available = (options.width_pt - base_x - format.indent_end_pt).max(1.0);
+        let base_x = left + format.indent_start_pt + list_indent + first_indent;
+        let available = (left + width - base_x - format.indent_end_pt).max(1.0);
 
         let mut measured: Vec<MeasuredGlyph<'_>> = Vec::new();
         for index in line.glyph_range.clone() {
@@ -270,7 +303,7 @@ fn layout_paragraph(
         }
 
         lines.push(LineBox {
-            rect: Rect::new(0.0, y, options.width_pt, height),
+            rect: Rect::new(left, y, width, height),
             baseline,
             text_range: line.text_range.clone(),
             runs,
@@ -338,8 +371,8 @@ fn is_space_at(text: &str, cluster: usize) -> bool {
 mod tests {
     use super::*;
     use crate::{
-        CharacterFormat, Document, FontManager, Paragraph, ParagraphFormat, TextAlignment,
-        TextShaper,
+        Border, CharacterFormat, Color, Document, FontManager, Paragraph, ParagraphFormat,
+        TextAlignment, TextShaper,
     };
 
     fn shaper() -> TextShaper {
@@ -590,5 +623,87 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn header_and_footer_are_laid_out() {
+        let shaper = shaper();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let mut body_only = Document::new();
+        body_only.push_paragraph(paragraph("body")).unwrap();
+        let body_height = body_only
+            .layout(&shaper, &LayoutOptions::new(300.0))
+            .unwrap()
+            .height();
+
+        let mut document = Document::new();
+        document.push_paragraph(paragraph("body")).unwrap();
+        document
+            .set_header(vec![paragraph("header").into()])
+            .unwrap();
+        document
+            .set_footer(vec![paragraph("footer").into()])
+            .unwrap();
+
+        let layout = document
+            .layout(&shaper, &LayoutOptions::new(300.0))
+            .unwrap();
+
+        assert_eq!(layout.header().len(), 1);
+        assert_eq!(layout.footer().len(), 1);
+        assert_eq!(layout.blocks().len(), 1);
+        assert!(layout.height() > body_height);
+    }
+
+    #[test]
+    fn background_and_border_are_exposed() {
+        let shaper = shaper();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let mut document = Document::new();
+        document.push_paragraph(paragraph("text")).unwrap();
+        document.background_mut().color = Some(Color::rgb(1, 2, 3));
+        document
+            .set_border(Some(Border::new(2.0).with_padding_pt(6.0)))
+            .unwrap();
+
+        let layout = document
+            .layout(&shaper, &LayoutOptions::new(300.0))
+            .unwrap();
+
+        assert_eq!(layout.background().color, Some(Color::rgb(1, 2, 3)));
+        assert_eq!(layout.border().unwrap().width_pt, 2.0);
+        assert!(layout.blocks()[0].rect.x >= 8.0);
+        assert!(layout.blocks()[0].lines[0].rect.x >= 8.0);
+        assert!(layout.height() >= 16.0);
+    }
+
+    #[test]
+    fn oversized_border_is_rejected() {
+        let shaper = shaper();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let mut document = Document::new();
+        document.push_paragraph(paragraph("text")).unwrap();
+        document.set_border(Some(Border::new(60.0))).unwrap();
+
+        assert!(
+            document
+                .layout(&shaper, &LayoutOptions::new(100.0))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn invalid_border_is_rejected_when_set() {
+        let mut document = Document::new();
+        assert!(document.set_border(Some(Border::new(f32::NAN))).is_err());
     }
 }

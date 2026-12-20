@@ -39,16 +39,16 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Text measurement and UAX #14 line breaking with grapheme-safe overflow handling
 - Bidirectional text analysis with run levels, visual run ordering and language-aware shaping
 - Block and inline layout (`Document::layout`) producing positioned blocks, lines, runs and glyphs
+- Headers and footers, background color/image references and decorative borders in document layout
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
 - Rendering backends
-- Rendering backends
 - Images, GIFs and other media
 - HTML import/export
-- Headers, footers, backgrounds and templates
+- Document templates and custom stationery
 - A GUI demonstration application
 
 These are tracked as later phases; nothing in the list above is claimed to work.

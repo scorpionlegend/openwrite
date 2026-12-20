@@ -6,6 +6,7 @@
 
 use std::ops::Range;
 
+use crate::document::{Background, Border};
 use crate::formatting::CharacterFormat;
 use crate::layout::Rect;
 use crate::typography::FontFaceId;
@@ -13,24 +14,64 @@ use crate::typography::FontFaceId;
 /// The laid-out form of a document.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct DocumentLayout {
+    header: Vec<BlockBox>,
     blocks: Vec<BlockBox>,
+    footer: Vec<BlockBox>,
+    background: Background,
+    border: Option<Border>,
     width: f32,
     height: f32,
 }
 
 impl DocumentLayout {
-    pub(crate) fn new(blocks: Vec<BlockBox>, width: f32, height: f32) -> Self {
+    pub(crate) fn new(
+        header: Vec<BlockBox>,
+        blocks: Vec<BlockBox>,
+        footer: Vec<BlockBox>,
+        background: Background,
+        border: Option<Border>,
+        width: f32,
+        height: f32,
+    ) -> Self {
         Self {
+            header,
             blocks,
+            footer,
+            background,
+            border,
             width,
             height,
         }
     }
 
-    /// Laid-out blocks, in document order.
+    /// Laid-out header blocks.
+    #[must_use]
+    pub fn header(&self) -> &[BlockBox] {
+        &self.header
+    }
+
+    /// Laid-out body blocks, in document order.
     #[must_use]
     pub fn blocks(&self) -> &[BlockBox] {
         &self.blocks
+    }
+
+    /// Laid-out footer blocks.
+    #[must_use]
+    pub fn footer(&self) -> &[BlockBox] {
+        &self.footer
+    }
+
+    /// Background carried from the document.
+    #[must_use]
+    pub fn background(&self) -> &Background {
+        &self.background
+    }
+
+    /// Decorative border carried from the document.
+    #[must_use]
+    pub fn border(&self) -> Option<&Border> {
+        self.border.as_ref()
     }
 
     /// Content width in points.
@@ -39,13 +80,14 @@ impl DocumentLayout {
         self.width
     }
 
-    /// Total height in points, including paragraph spacing.
+    /// Total height in points, including header, footer, spacing and border
+    /// insets.
     #[must_use]
     pub fn height(&self) -> f32 {
         self.height
     }
 
-    /// Whether the document produced no blocks.
+    /// Whether the document produced no body blocks.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.blocks.is_empty()

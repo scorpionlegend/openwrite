@@ -44,7 +44,10 @@ pub mod layout;
 pub mod serialization;
 pub mod typography;
 
-pub use document::{Block, Document, DocumentMetadata, Inline, Limits, Paragraph, TextRun};
+pub use document::{
+    Background, Block, Border, BorderStyle, Document, DocumentMetadata, Inline, Limits, Paragraph,
+    TextRun,
+};
 pub use editing::{
     CharacterFormatChange, ClipboardContent, FormatRange, History, KeyboardCommand, KeyboardResult,
     Movement, ParagraphFormatChange, Position, Selection, SelectionDirection,

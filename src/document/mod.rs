@@ -1,11 +1,13 @@
 //! The core document model.
 
 mod block;
+mod decoration;
 mod limits;
 mod metadata;
 mod paragraph;
 
 pub use block::Block;
+pub use decoration::{Background, Border, BorderStyle};
 pub use limits::Limits;
 pub use metadata::DocumentMetadata;
 pub use paragraph::{Inline, Paragraph, TextRun};
@@ -26,6 +28,14 @@ pub struct Document {
     metadata: DocumentMetadata,
     #[serde(default)]
     blocks: Vec<Block>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    header: Vec<Block>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    footer: Vec<Block>,
+    #[serde(default, skip_serializing_if = "Background::is_empty")]
+    background: Background,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    border: Option<Border>,
 }
 
 impl Document {
@@ -43,8 +53,8 @@ impl Document {
     /// default [`Limits`].
     pub fn from_blocks(blocks: Vec<Block>) -> Result<Self> {
         let document = Self {
-            metadata: DocumentMetadata::default(),
             blocks,
+            ..Self::default()
         };
         document.validate()?;
         Ok(document)
@@ -65,6 +75,86 @@ impl Document {
     #[must_use]
     pub fn blocks(&self) -> &[Block] {
         &self.blocks
+    }
+
+    /// Blocks repeated in the document header.
+    #[must_use]
+    pub fn header(&self) -> &[Block] {
+        &self.header
+    }
+
+    /// Mutable access to header blocks.
+    ///
+    /// Structural changes should be validated with [`Document::validate`]
+    /// before layout or serialization.
+    pub fn header_mut(&mut self) -> &mut Vec<Block> {
+        &mut self.header
+    }
+
+    /// Replaces the header after validating the new blocks.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the blocks are invalid or exceed default limits.
+    pub fn set_header(&mut self, blocks: Vec<Block>) -> Result<()> {
+        Document::from_blocks(blocks.clone())?;
+        self.header = blocks;
+        Ok(())
+    }
+
+    /// Blocks repeated in the document footer.
+    #[must_use]
+    pub fn footer(&self) -> &[Block] {
+        &self.footer
+    }
+
+    /// Mutable access to footer blocks.
+    ///
+    /// Structural changes should be validated with [`Document::validate`]
+    /// before layout or serialization.
+    pub fn footer_mut(&mut self) -> &mut Vec<Block> {
+        &mut self.footer
+    }
+
+    /// Replaces the footer after validating the new blocks.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the blocks are invalid or exceed default limits.
+    pub fn set_footer(&mut self, blocks: Vec<Block>) -> Result<()> {
+        Document::from_blocks(blocks.clone())?;
+        self.footer = blocks;
+        Ok(())
+    }
+
+    /// The document background.
+    #[must_use]
+    pub fn background(&self) -> &Background {
+        &self.background
+    }
+
+    /// Mutable access to the document background.
+    pub fn background_mut(&mut self) -> &mut Background {
+        &mut self.background
+    }
+
+    /// The decorative page border, if any.
+    #[must_use]
+    pub fn border(&self) -> Option<&Border> {
+        self.border.as_ref()
+    }
+
+    /// Sets or clears the decorative page border.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the border dimensions are invalid.
+    pub fn set_border(&mut self, border: Option<Border>) -> Result<()> {
+        if let Some(border) = &border {
+            border.validate()?;
+        }
+        self.border = border;
+        Ok(())
     }
 
     /// Number of top-level blocks.
@@ -212,34 +302,51 @@ impl Document {
     /// Returns [`Error::InvalidDocument`] or [`Error::LimitExceeded`] when the
     /// document is malformed or exceeds `limits`.
     pub fn validate_with(&self, limits: &Limits) -> Result<()> {
-        if self.blocks.len() > limits.max_blocks {
-            return Err(Error::LimitExceeded(format!(
-                "document has {} blocks (maximum {})",
-                self.blocks.len(),
-                limits.max_blocks
-            )));
-        }
-
         let mut total_text_bytes = 0usize;
-        for (index, block) in self.blocks.iter().enumerate() {
-            match block {
-                Block::Paragraph(paragraph) => {
-                    let paragraph_bytes = paragraph.validate_with(index, limits)?;
-                    total_text_bytes = total_text_bytes
-                        .checked_add(paragraph_bytes)
-                        .ok_or_else(|| Error::LimitExceeded("text size overflow".into()))?;
-                    if total_text_bytes > limits.max_total_text_bytes {
-                        return Err(Error::LimitExceeded(format!(
-                            "document text exceeds {} bytes",
-                            limits.max_total_text_bytes
-                        )));
-                    }
+        validate_blocks(&self.blocks, limits, &mut total_text_bytes, "document")?;
+        validate_blocks(&self.header, limits, &mut total_text_bytes, "header")?;
+        validate_blocks(&self.footer, limits, &mut total_text_bytes, "footer")?;
+
+        self.metadata.validate(limits.max_metadata_bytes)?;
+        self.background.validate(limits.max_metadata_bytes)?;
+        if let Some(border) = &self.border {
+            border.validate()?;
+        }
+        Ok(())
+    }
+}
+
+fn validate_blocks(
+    blocks: &[Block],
+    limits: &Limits,
+    total_text_bytes: &mut usize,
+    label: &str,
+) -> Result<()> {
+    if blocks.len() > limits.max_blocks {
+        return Err(Error::LimitExceeded(format!(
+            "{label} has {} blocks (maximum {})",
+            blocks.len(),
+            limits.max_blocks
+        )));
+    }
+
+    for (index, block) in blocks.iter().enumerate() {
+        match block {
+            Block::Paragraph(paragraph) => {
+                let paragraph_bytes = paragraph.validate_with(index, limits)?;
+                *total_text_bytes = (*total_text_bytes)
+                    .checked_add(paragraph_bytes)
+                    .ok_or_else(|| Error::LimitExceeded("text size overflow".into()))?;
+                if *total_text_bytes > limits.max_total_text_bytes {
+                    return Err(Error::LimitExceeded(format!(
+                        "document text exceeds {} bytes",
+                        limits.max_total_text_bytes
+                    )));
                 }
             }
         }
-
-        self.metadata.validate(limits.max_metadata_bytes)
     }
+    Ok(())
 }
 
 #[cfg(test)]

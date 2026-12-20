@@ -156,7 +156,7 @@ fn truncate(value: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::Paragraph;
+    use crate::document::{Border, BorderStyle, Paragraph};
     use crate::formatting::{CharacterFormat, Color, ParagraphFormat, TextAlignment};
 
     fn sample_document() -> Document {
@@ -292,5 +292,39 @@ mod tests {
     fn truncate_keeps_short_strings() {
         assert_eq!(truncate("abc", 5), "abc");
         assert_eq!(truncate("abcdef", 3), "abc…");
+    }
+
+    #[test]
+    fn decorations_roundtrip() {
+        let mut document = Document::new();
+
+        let mut body = Paragraph::new();
+        body.push_text("body", CharacterFormat::default()).unwrap();
+        document.push_paragraph(body).unwrap();
+
+        let mut header = Paragraph::new();
+        header
+            .push_text("header", CharacterFormat::default())
+            .unwrap();
+        document.set_header(vec![header.into()]).unwrap();
+
+        let mut footer = Paragraph::new();
+        footer
+            .push_text("footer", CharacterFormat::default())
+            .unwrap();
+        document.set_footer(vec![footer.into()]).unwrap();
+
+        document.background_mut().color = Some(Color::rgb(10, 20, 30));
+        document.background_mut().image = Some("paper.png".into());
+        document
+            .set_border(Some(
+                Border::new(2.0)
+                    .with_style(BorderStyle::Dashed)
+                    .with_padding_pt(4.0),
+            ))
+            .unwrap();
+
+        let json = to_json(&document).unwrap();
+        assert_eq!(from_json(&json).unwrap(), document);
     }
 }
