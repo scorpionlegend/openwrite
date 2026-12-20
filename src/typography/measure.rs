@@ -5,8 +5,8 @@
 //! opportunities from UAX #14. Overlong words are broken at grapheme
 //! boundaries so every line makes progress.
 //!
-//! Bidirectional reordering is not applied yet; line and glyph ranges assume
-//! logically ordered (LTR) runs.
+//! Line ranges are logical text ranges. Runs carry bidirectional levels for
+//! display reordering via [`ShapedText::visual_run_order`].
 
 use std::ops::Range;
 
@@ -165,19 +165,21 @@ impl TextShaper {
         }
 
         let mut lines = Vec::with_capacity(ranges.len());
-        let mut glyph_index = 0;
         for range in ranges {
-            while glyph_index < glyphs.len() && glyphs[glyph_index].cluster < range.start {
-                glyph_index += 1;
-            }
-            let glyph_start = glyph_index;
-            while glyph_index < glyphs.len() && glyphs[glyph_index].cluster < range.end {
-                glyph_index += 1;
+            // Glyph clusters are monotonic for LTR runs but descend inside
+            // RTL runs, so collect matching glyphs instead of scanning once.
+            let mut glyph_start = None;
+            let mut glyph_end = 0;
+            for (index, glyph) in glyphs.iter().enumerate() {
+                if glyph.cluster >= range.start && glyph.cluster < range.end {
+                    glyph_start.get_or_insert(index);
+                    glyph_end = index + 1;
+                }
             }
             lines.push(TextLine {
                 width: line_width(glyphs, range.start, range.end, font_size_pt),
                 text_range: range,
-                glyph_range: glyph_start..glyph_index,
+                glyph_range: glyph_start.map_or(0..0, |start| start..glyph_end),
             });
         }
 

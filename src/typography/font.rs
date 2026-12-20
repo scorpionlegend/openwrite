@@ -98,6 +98,8 @@ pub struct FontRequest {
     pub weight: FontWeight,
     /// Requested style.
     pub style: FontStyle,
+    /// BCP 47 language tag used during shaping, if known.
+    pub language: Option<String>,
 }
 
 impl FontRequest {
@@ -127,6 +129,13 @@ impl FontRequest {
     #[must_use]
     pub fn with_style(mut self, style: FontStyle) -> Self {
         self.style = style;
+        self
+    }
+
+    /// Sets the shaping language tag.
+    #[must_use]
+    pub fn with_language(mut self, language: impl Into<String>) -> Self {
+        self.language = Some(language.into());
         self
     }
 }

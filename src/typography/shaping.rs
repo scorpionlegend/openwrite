@@ -5,9 +5,9 @@
 //! with `rustybuzz` (a pure-Rust HarfBuzz port).
 //!
 //! Advances and offsets are reported in em units: divide by the font size to
-//! get typographic points, or multiply by it. Bidirectional reordering is not
-//! applied yet; runs stay in logical order and each run is shaped in its own
-//! direction.
+//! get typographic points, or multiply by it. Runs carry a bidirectional
+//! embedding level; use [`ShapedText::visual_run_order`] to reorder them for
+//! display. Glyphs within each run are already in the run's visual order.
 
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
@@ -15,7 +15,9 @@ use std::ops::Range;
 use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::typography::{FontFaceId, FontFamily, FontManager, FontRequest};
+use crate::typography::{
+    BidiRun, FontFaceId, FontFamily, FontManager, FontRequest, TextDirection, bidi_runs,
+};
 
 /// A shaped glyph.
 ///
@@ -46,6 +48,17 @@ pub struct ShapedRun {
     pub text_range: Range<usize>,
     /// Range of indices into [`ShapedText::glyphs`].
     pub glyph_range: Range<usize>,
+    /// Bidirectional embedding level assigned by the Unicode Bidirectional
+    /// Algorithm.
+    pub level: u8,
+}
+
+impl ShapedRun {
+    /// Display direction implied by the embedding level.
+    #[must_use]
+    pub fn direction(&self) -> TextDirection {
+        TextDirection::from_level(self.level)
+    }
 }
 
 /// The result of shaping a string.
@@ -84,6 +97,16 @@ impl ShapedText {
     #[must_use]
     pub fn width(&self) -> f32 {
         self.glyphs.iter().map(|glyph| glyph.x_advance).sum()
+    }
+
+    /// Run indices in visual order for display.
+    ///
+    /// Applies the Unicode Bidirectional Algorithm's L2 reordering to the
+    /// logical runs. Glyphs within each run are already visually ordered.
+    #[must_use]
+    pub fn visual_run_order(&self) -> Vec<usize> {
+        let levels: Vec<u8> = self.runs.iter().map(|run| run.level).collect();
+        visual_order(&levels)
     }
 }
 
@@ -170,17 +193,22 @@ impl TextShaper {
             return ShapedText::default();
         };
 
+        let bidi = bidi_runs(text, None);
         let mut runs: Vec<PendingRun> = Vec::new();
         for (index, cluster) in text.grapheme_indices(true) {
             let script = cluster_script(cluster);
             let font = cluster_font(cluster, &resolved, primary);
+            let level = level_at(&bidi, index);
             let end = index + cluster.len();
 
             match runs.last_mut() {
-                Some(run) if run.font == font && run.script == script => run.end = end,
+                Some(run) if run.font == font && run.script == script && run.level == level => {
+                    run.end = end;
+                }
                 _ => runs.push(PendingRun {
                     font,
                     script,
+                    level,
                     start: index,
                     end,
                 }),
@@ -190,11 +218,12 @@ impl TextShaper {
         let mut shaped = ShapedText::default();
         for run in runs {
             let glyph_start = shaped.glyphs.len();
-            self.shape_run(&mut shaped.glyphs, text, &run);
+            self.shape_run(&mut shaped.glyphs, text, &run, request.language.as_deref());
             shaped.runs.push(ShapedRun {
                 font: run.font,
                 text_range: run.start..run.end,
                 glyph_range: glyph_start..shaped.glyphs.len(),
+                level: run.level,
             });
         }
 
@@ -227,7 +256,13 @@ impl TextShaper {
         }
     }
 
-    fn shape_run(&self, glyphs: &mut Vec<ShapedGlyph>, text: &str, run: &PendingRun) {
+    fn shape_run(
+        &self,
+        glyphs: &mut Vec<ShapedGlyph>,
+        text: &str,
+        run: &PendingRun,
+        language: Option<&str>,
+    ) {
         self.fonts.with_face_data(run.font, |data, index| {
             let Some(face) = rustybuzz::Face::from_slice(data, index) else {
                 return;
@@ -236,6 +271,15 @@ impl TextShaper {
             let mut buffer = rustybuzz::UnicodeBuffer::new();
             buffer.push_str(&text[run.start..run.end]);
             buffer.guess_segment_properties();
+            buffer.set_direction(match TextDirection::from_level(run.level) {
+                TextDirection::LeftToRight => rustybuzz::Direction::LeftToRight,
+                TextDirection::RightToLeft => rustybuzz::Direction::RightToLeft,
+            });
+            if let Some(language) = language {
+                if let Ok(language) = language.parse::<rustybuzz::Language>() {
+                    buffer.set_language(language);
+                }
+            }
 
             let output = rustybuzz::shape(&face, &[], buffer);
             let units_per_em = face.units_per_em().max(1) as f32;
@@ -257,8 +301,42 @@ impl TextShaper {
 struct PendingRun {
     font: FontFaceId,
     script: Script,
+    level: u8,
     start: usize,
     end: usize,
+}
+
+fn level_at(runs: &[BidiRun], index: usize) -> u8 {
+    runs.iter()
+        .find(|run| run.text_range.contains(&index))
+        .map_or(0, |run| run.level)
+}
+
+fn visual_order(levels: &[u8]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..levels.len()).collect();
+    let Some(max) = levels.iter().copied().max() else {
+        return order;
+    };
+    let Some(min_odd) = levels.iter().copied().filter(|level| level % 2 == 1).min() else {
+        return order;
+    };
+
+    for level in (min_odd..=max).rev() {
+        let mut index = 0;
+        while index < order.len() {
+            if levels[order[index]] >= level {
+                let start = index;
+                while index < order.len() && levels[order[index]] >= level {
+                    index += 1;
+                }
+                order[start..index].reverse();
+            } else {
+                index += 1;
+            }
+        }
+    }
+
+    order
 }
 
 fn cluster_script(cluster: &str) -> Script {
@@ -368,5 +446,49 @@ mod tests {
             glyphs = run.glyph_range.end;
         }
         assert_eq!(glyphs, shaped.glyph_count());
+    }
+
+    #[test]
+    fn visual_order_reorders_bidi_levels() {
+        assert_eq!(visual_order(&[]), Vec::<usize>::new());
+        assert_eq!(visual_order(&[0, 0]), vec![0, 1]);
+        assert_eq!(visual_order(&[0, 1, 0]), vec![0, 1, 2]);
+        assert_eq!(visual_order(&[1, 2, 1]), vec![2, 1, 0]);
+    }
+
+    #[test]
+    fn rtl_text_gets_rtl_runs() {
+        let shaper = TextShaper::with_system_fonts();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let shaped = shaper.shape("אבג", &FontRequest::default());
+        assert!(!shaped.runs().is_empty());
+        assert!(shaped.runs().iter().all(|run| run.direction().is_rtl()));
+        assert_eq!(shaped.visual_run_order().len(), shaped.runs().len());
+    }
+
+    #[test]
+    fn mixed_direction_text_has_both_levels() {
+        let shaper = TextShaper::with_system_fonts();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let shaped = shaper.shape("abc אבג def", &FontRequest::default());
+        assert!(shaped.runs().iter().any(|run| run.level % 2 == 0));
+        assert!(shaped.runs().iter().any(|run| run.level % 2 == 1));
+    }
+
+    #[test]
+    fn language_tag_is_accepted() {
+        let shaper = TextShaper::with_system_fonts();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let request = FontRequest::default().with_language("sr-Latn");
+        assert!(!shaper.shape("Hello", &request).is_empty());
     }
 }

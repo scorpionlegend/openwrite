@@ -12,7 +12,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | --- | --- | --- |
 | 1 | Project foundation and core document model | Done |
 | 2 | Text editing, cursor, selection, undo/redo | Done |
-| 3 | Formatting and typography | In progress |
+| 3 | Formatting and typography | Done |
 | 4 | Document layout and rendering interfaces | Planned |
 | 5 | Images and media | Planned |
 | 6 | HTML import and export | Planned |
@@ -37,6 +37,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Font discovery and management (`FontManager`) for system fonts, font files, directories and in-memory data
 - Grapheme/script segmentation and font-fallback shaping with `TextShaper` (Rustybuzz)
 - Text measurement and UAX #14 line breaking with grapheme-safe overflow handling
+- Bidirectional text analysis with run levels, visual run ordering and language-aware shaping
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
@@ -120,6 +121,7 @@ OpenWrite keeps its dependency set small:
 - [`rustybuzz`](https://crates.io/crates/rustybuzz) for text shaping
 - [`unicode-script`](https://crates.io/crates/unicode-script) for script segmentation
 - [`unicode-linebreak`](https://crates.io/crates/unicode-linebreak) for UAX #14 line-break opportunities
+- [`unicode-bidi`](https://crates.io/crates/unicode-bidi) for bidirectional text analysis
 
 Later phases will evaluate established Rust libraries for Unicode segmentation, font discovery, shaping and layout rather than reimplementing them.
 
