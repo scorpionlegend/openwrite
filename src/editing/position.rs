@@ -64,30 +64,49 @@ impl Position {
     /// where the first block would go.
     #[must_use]
     pub fn clamp_to(self, document: &Document) -> Self {
-        let block = self.block.min(document.block_count().saturating_sub(1));
-        let offset = document
-            .blocks()
-            .get(block)
-            .and_then(|block| block.as_paragraph())
+        if document.block_count() == 0 {
+            return Self::START;
+        }
+
+        let block = self.block.min(document.block_count() - 1);
+        let block = if document.blocks()[block].as_paragraph().is_some() {
+            block
+        } else if let Some(next) = (block + 1..document.block_count())
+            .find(|index| document.blocks()[*index].as_paragraph().is_some())
+        {
+            next
+        } else if let Some(previous) = (0..block)
+            .rev()
+            .find(|index| document.blocks()[*index].as_paragraph().is_some())
+        {
+            previous
+        } else {
+            return Self::START;
+        };
+
+        let offset = document.blocks()[block]
+            .as_paragraph()
             .map_or(0, |paragraph| paragraph.clamp_text_offset(self.offset));
         Self { block, offset }
     }
 
-    /// The end of `document`: after the last character of the last block.
+    /// The end of `document`: after the last character of the last paragraph.
     ///
-    /// Returns [`Position::START`] for an empty document.
+    /// Returns [`Position::START`] for an empty document or a document with no
+    /// paragraphs.
     #[must_use]
     pub fn end_of(document: &Document) -> Self {
-        match document.block_count() {
-            0 => Self::START,
-            count => {
-                let block = count - 1;
-                let offset = document.blocks()[block]
-                    .as_paragraph()
-                    .map_or(0, |paragraph| paragraph.text_len_bytes());
-                Self { block, offset }
-            }
-        }
+        let Some(block) = document
+            .blocks()
+            .iter()
+            .rposition(|block| block.as_paragraph().is_some())
+        else {
+            return Self::START;
+        };
+        let offset = document.blocks()[block]
+            .as_paragraph()
+            .map_or(0, |paragraph| paragraph.text_len_bytes());
+        Self { block, offset }
     }
 }
 
@@ -153,5 +172,17 @@ mod tests {
         let document = Document::new();
         assert_eq!(Position::new(5, 5).clamp_to(&document), Position::START);
         assert_eq!(Position::end_of(&document), Position::START);
+    }
+
+    #[test]
+    fn end_of_skips_trailing_media() {
+        let mut document = document();
+        document
+            .push_media(crate::MediaBlock::new(crate::MediaRef::image("x.png")))
+            .unwrap();
+
+        assert_eq!(Position::end_of(&document), Position::new(1, 5));
+        let clamped = Position::new(2, 0).clamp_to(&document);
+        assert!(clamped.is_valid_in(&document));
     }
 }

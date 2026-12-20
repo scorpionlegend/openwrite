@@ -158,6 +158,7 @@ mod tests {
     use super::*;
     use crate::document::{Border, BorderStyle, Paragraph};
     use crate::formatting::{CharacterFormat, Color, ParagraphFormat, TextAlignment};
+    use crate::media::{MediaBlock, MediaKind, MediaRef};
 
     fn sample_document() -> Document {
         let mut document = Document::new();
@@ -322,6 +323,24 @@ mod tests {
                     .with_style(BorderStyle::Dashed)
                     .with_padding_pt(4.0),
             ))
+            .unwrap();
+
+        let json = to_json(&document).unwrap();
+        assert_eq!(from_json(&json).unwrap(), document);
+    }
+
+    #[test]
+    fn media_blocks_roundtrip() {
+        let mut document = Document::new();
+        document.push_paragraph(Paragraph::new()).unwrap();
+        document
+            .push_media(
+                MediaBlock::new(
+                    MediaRef::new("clip.mp4", MediaKind::Video).with_mime_type("video/mp4"),
+                )
+                .with_width_pt(320.0)
+                .with_height_pt(180.0),
+            )
             .unwrap();
 
         let json = to_json(&document).unwrap();

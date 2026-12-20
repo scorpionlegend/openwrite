@@ -41,6 +41,10 @@ pub enum Error {
     #[error("block at index {0} is not a paragraph")]
     NotAParagraph(usize),
 
+    /// The block at the given index is not media.
+    #[error("block at index {0} is not media")]
+    NotMedia(usize),
+
     /// A position does not address a valid location in the document.
     #[error("position ({block}, {offset}) is not valid in the document")]
     InvalidPosition {

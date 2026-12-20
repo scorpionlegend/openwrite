@@ -139,9 +139,16 @@ impl Document {
             self.remove_block(start.block() + 1)?;
         }
         let end_block = self.remove_block(start.block() + 1)?;
-        let Block::Paragraph(mut end_paragraph) = end_block;
-        end_paragraph.delete_range(0, end.offset())?;
-        self.paragraph_mut(start.block())?.merge(end_paragraph);
+        match end_block {
+            Block::Paragraph(mut end_paragraph) => {
+                end_paragraph.delete_range(0, end.offset())?;
+                self.paragraph_mut(start.block())?.merge(end_paragraph);
+            }
+            other => {
+                self.insert_block(start.block() + 1, other)?;
+                return Err(Error::NotAParagraph(start.block() + 1));
+            }
+        }
 
         Ok(start)
     }

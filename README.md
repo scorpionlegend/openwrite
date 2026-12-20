@@ -14,7 +14,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 2 | Text editing, cursor, selection, undo/redo | Done |
 | 3 | Formatting and typography | Done |
 | 4 | Document layout and rendering interfaces | Done |
-| 5 | Images and media | Planned |
+| 5 | Images and media | In progress |
 | 6 | HTML import and export | Planned |
 | 7 | Advanced customization and animation integration | Planned |
 | 8 | GUI demonstration application (optional) | Planned |
@@ -43,13 +43,14 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - GUI-independent display lists (`DocumentLayout::display_list`) with background, border, clipping and positioned text commands
 - Selection and caret geometry (`DocumentLayout::caret_rect`, `selection_rects`)
 - GUI backend interface (`RenderBackend`, `DocumentView`) with Slint integration notes
+- Media references and block-level media for images, animations, audio, video and embedded objects
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
 - Concrete GUI backends (Slint adapter)
-- Images, GIFs and other media
+- GIF animation data, media sizing/wrapping and alternative text
 - HTML import/export
 - Document templates and custom stationery
 - A GUI demonstration application

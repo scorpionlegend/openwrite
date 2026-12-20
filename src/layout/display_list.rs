@@ -10,6 +10,7 @@ use std::ops::Range;
 use crate::document::BorderStyle;
 use crate::formatting::Color;
 use crate::layout::{BlockBox, DocumentLayout, Rect};
+use crate::media::MediaRef;
 use crate::typography::FontFaceId;
 
 /// An ordered list of painting commands.
@@ -85,6 +86,13 @@ pub enum DisplayCommand {
         rect: Rect,
         /// Opaque image resource reference.
         source: String,
+    },
+    /// Draw a media item.
+    DrawMedia {
+        /// Area occupied by the media.
+        rect: Rect,
+        /// Media reference for the renderer to resolve.
+        media: MediaRef,
     },
     /// Draw a positioned text run.
     DrawText(DisplayText),
@@ -190,6 +198,14 @@ impl DocumentLayout {
 }
 
 fn push_block(commands: &mut Vec<DisplayCommand>, block: &BlockBox) {
+    if let Some(media) = &block.media {
+        commands.push(DisplayCommand::DrawMedia {
+            rect: block.rect,
+            media: media.clone(),
+        });
+        return;
+    }
+
     for line in &block.lines {
         for run in &line.runs {
             if run.glyphs.is_empty() {
@@ -223,7 +239,8 @@ fn push_block(commands: &mut Vec<DisplayCommand>, block: &BlockBox) {
 mod tests {
     use super::*;
     use crate::{
-        Border, CharacterFormat, Color, Document, FontManager, LayoutOptions, Paragraph, TextShaper,
+        Border, CharacterFormat, Color, Document, FontManager, LayoutOptions, MediaBlock, MediaRef,
+        Paragraph, TextShaper,
     };
 
     fn paragraph(text: &str) -> Paragraph {
@@ -350,5 +367,36 @@ mod tests {
         assert_eq!(text.hyperlink.as_deref(), Some("https://example.com"));
         assert!(text.size_pt > 0.0);
         assert!(!text.glyphs.is_empty());
+    }
+
+    #[test]
+    fn media_blocks_become_draw_media_commands() {
+        let shaper = TextShaper::new(FontManager::new());
+        let mut document = Document::new();
+        document
+            .push_media(
+                MediaBlock::new(MediaRef::image("logo.png"))
+                    .with_width_pt(50.0)
+                    .with_height_pt(20.0),
+            )
+            .unwrap();
+
+        let layout = document
+            .layout(&shaper, &LayoutOptions::new(200.0))
+            .unwrap();
+        let list = layout.display_list();
+
+        let (rect, media) = list
+            .commands()
+            .iter()
+            .find_map(|command| match command {
+                DisplayCommand::DrawMedia { rect, media } => Some((*rect, media)),
+                _ => None,
+            })
+            .expect("media command");
+
+        assert_eq!(rect.width, 50.0);
+        assert_eq!(rect.height, 20.0);
+        assert_eq!(media.source(), "logo.png");
     }
 }

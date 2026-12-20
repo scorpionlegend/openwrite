@@ -131,7 +131,9 @@ impl Document {
 
         let mut ranges = Vec::new();
         for block in start.block()..=end.block() {
-            let paragraph = self.paragraph(block)?;
+            let Ok(paragraph) = self.paragraph(block) else {
+                continue;
+            };
             let len = paragraph.text_len_bytes();
             let (from, to) = if block == start.block() && block == end.block() {
                 (start.offset(), end.offset())
@@ -349,7 +351,10 @@ impl Document {
         let mut updates = Vec::with_capacity(indices.len());
 
         for index in indices {
-            let mut format = self.paragraph(index)?.format().clone();
+            let Ok(paragraph) = self.paragraph(index) else {
+                continue;
+            };
+            let mut format = paragraph.format().clone();
             update(&mut format);
             format.validate()?;
             updates.push((index, format));

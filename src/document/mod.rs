@@ -15,6 +15,7 @@ pub use paragraph::{Inline, Paragraph, TextRun};
 use serde::{Deserialize, Serialize};
 
 use crate::errors::{Error, Result};
+use crate::media::MediaBlock;
 
 /// A rich-text document: metadata plus an ordered list of blocks.
 ///
@@ -202,6 +203,7 @@ impl Document {
     pub fn paragraph(&self, index: usize) -> Result<&Paragraph> {
         match self.block(index)? {
             Block::Paragraph(paragraph) => Ok(paragraph),
+            Block::Media(_) => Err(Error::NotAParagraph(index)),
         }
     }
 
@@ -214,6 +216,33 @@ impl Document {
     pub fn paragraph_mut(&mut self, index: usize) -> Result<&mut Paragraph> {
         match self.block_mut(index)? {
             Block::Paragraph(paragraph) => Ok(paragraph),
+            Block::Media(_) => Err(Error::NotAParagraph(index)),
+        }
+    }
+
+    /// Returns the media block at `index`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::IndexOutOfBounds`] when `index >= block_count()`, or
+    /// [`Error::NotMedia`] when the block is not media.
+    pub fn media(&self, index: usize) -> Result<&MediaBlock> {
+        match self.block(index)? {
+            Block::Media(media) => Ok(media),
+            Block::Paragraph(_) => Err(Error::NotMedia(index)),
+        }
+    }
+
+    /// Returns the media block at `index` mutably.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::IndexOutOfBounds`] when `index >= block_count()`, or
+    /// [`Error::NotMedia`] when the block is not media.
+    pub fn media_mut(&mut self, index: usize) -> Result<&mut MediaBlock> {
+        match self.block_mut(index)? {
+            Block::Media(media) => Ok(media),
+            Block::Paragraph(_) => Err(Error::NotMedia(index)),
         }
     }
 
@@ -234,6 +263,15 @@ impl Document {
     /// See [`Document::push_block`].
     pub fn push_paragraph(&mut self, paragraph: Paragraph) -> Result<()> {
         self.push_block(paragraph.into())
+    }
+
+    /// Appends a media block.
+    ///
+    /// # Errors
+    ///
+    /// See [`Document::push_block`].
+    pub fn push_media(&mut self, media: MediaBlock) -> Result<()> {
+        self.push_block(Block::Media(media))
     }
 
     /// Inserts a block at `index`, shifting later blocks right.
@@ -267,17 +305,22 @@ impl Document {
         Ok(self.blocks.remove(index))
     }
 
-    /// Plain text of the document, with blocks separated by newlines.
+    /// Plain text of the document's paragraphs, separated by newlines.
+    ///
+    /// Media blocks contribute no text.
     #[must_use]
     pub fn plain_text(&self) -> String {
         let mut text = String::new();
-        for (index, block) in self.blocks.iter().enumerate() {
-            if index > 0 {
+        let mut first = true;
+        for block in &self.blocks {
+            let Some(paragraph) = block.as_paragraph() else {
+                continue;
+            };
+            if !first {
                 text.push('\n');
             }
-            match block {
-                Block::Paragraph(paragraph) => text.push_str(&paragraph.text()),
-            }
+            text.push_str(&paragraph.text());
+            first = false;
         }
         text
     }
@@ -344,6 +387,7 @@ fn validate_blocks(
                     )));
                 }
             }
+            Block::Media(media) => media.validate()?,
         }
     }
     Ok(())
@@ -353,6 +397,7 @@ fn validate_blocks(
 mod tests {
     use super::*;
     use crate::formatting::CharacterFormat;
+    use crate::media::MediaRef;
 
     fn sample_document() -> Document {
         let mut document = Document::new();
@@ -435,5 +480,25 @@ mod tests {
     fn from_blocks_validates() {
         let document = Document::from_blocks(vec![Paragraph::new().into()]).unwrap();
         assert_eq!(document.block_count(), 1);
+    }
+
+    #[test]
+    fn media_blocks_are_addressable() {
+        let mut document = Document::new();
+        document.push_paragraph(Paragraph::new()).unwrap();
+        document
+            .push_media(
+                MediaBlock::new(MediaRef::image("logo.png"))
+                    .with_width_pt(20.0)
+                    .with_height_pt(10.0),
+            )
+            .unwrap();
+
+        assert!(document.paragraph(1).is_err());
+        assert!(document.media(1).is_ok());
+        assert!(document.media(0).is_err());
+        assert_eq!(document.block_count(), 2);
+        assert_eq!(document.plain_text(), "");
+        document.validate().unwrap();
     }
 }

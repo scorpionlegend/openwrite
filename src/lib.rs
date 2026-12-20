@@ -41,6 +41,7 @@ pub mod editing;
 pub mod errors;
 pub mod formatting;
 pub mod layout;
+pub mod media;
 pub mod rendering;
 pub mod serialization;
 pub mod typography;
@@ -61,6 +62,7 @@ pub use layout::{
     BlockBox, DisplayCommand, DisplayGlyph, DisplayList, DisplayText, DocumentLayout,
     LayoutOptions, LineBox, PositionedGlyph, PositionedRun, Rect,
 };
+pub use media::{MediaBlock, MediaKind, MediaRef};
 pub use rendering::{DocumentView, RenderBackend, render};
 pub use serialization::json::{from_json, to_json, to_json_pretty};
 pub use typography::{

@@ -171,6 +171,9 @@ impl Document {
     /// formatting, while fully inserted middle blocks keep the clipboard's
     /// formatting. Character formatting is preserved throughout.
     ///
+    /// Media blocks are not supported by paste yet; they produce
+    /// [`Error::NotAParagraph`].
+    ///
     /// # Errors
     ///
     /// Returns [`Error::InvalidPosition`] when `position` is not valid in this

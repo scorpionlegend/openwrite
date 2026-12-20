@@ -9,6 +9,7 @@ use std::ops::Range;
 use crate::document::{Background, Border};
 use crate::formatting::CharacterFormat;
 use crate::layout::Rect;
+use crate::media::MediaRef;
 use crate::typography::FontFaceId;
 use crate::typography::TextDirection;
 
@@ -98,12 +99,14 @@ impl DocumentLayout {
 /// A laid-out top-level block.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlockBox {
-    /// Index of the source block in the document.
+    /// Index of the source block in the document or header/footer list.
     pub block_index: usize,
     /// Content rectangle, excluding space before and after.
     pub rect: Rect,
     /// Laid-out lines.
     pub lines: Vec<LineBox>,
+    /// Media carried by this block, if it is a media block.
+    pub media: Option<MediaRef>,
 }
 
 /// One laid-out line of a paragraph.

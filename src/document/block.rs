@@ -3,17 +3,20 @@
 use serde::{Deserialize, Serialize};
 
 use crate::document::Paragraph;
+use crate::media::MediaBlock;
 
 /// A top-level block in a document.
 ///
-/// The enum is non-exhaustive. Images, tables, headers and other block types
-/// are planned for later phases.
+/// The enum is non-exhaustive. Tables, headers and other block types are
+/// planned for later phases.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Block {
     /// A paragraph of inline content.
     Paragraph(Paragraph),
+    /// A block-level image or embedded media item.
+    Media(MediaBlock),
 }
 
 impl Block {
@@ -22,6 +25,7 @@ impl Block {
     pub fn as_paragraph(&self) -> Option<&Paragraph> {
         match self {
             Self::Paragraph(paragraph) => Some(paragraph),
+            Self::Media(_) => None,
         }
     }
 
@@ -29,6 +33,7 @@ impl Block {
     pub fn as_paragraph_mut(&mut self) -> Option<&mut Paragraph> {
         match self {
             Self::Paragraph(paragraph) => Some(paragraph),
+            Self::Media(_) => None,
         }
     }
 }

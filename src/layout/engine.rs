@@ -109,21 +109,34 @@ fn layout_blocks(
 ) -> Result<Vec<BlockBox>> {
     let mut output = Vec::new();
     for (index, block) in blocks.iter().enumerate() {
-        let Some(paragraph) = block.as_paragraph() else {
-            continue;
-        };
-        let format = paragraph.format();
+        match block {
+            Block::Paragraph(paragraph) => {
+                let format = paragraph.format();
 
-        *y += format.space_before_pt.max(0.0);
-        let block_top = *y;
-        let lines = layout_paragraph(paragraph, block_top, shaper, options, left, width)?;
-        let block_height: f32 = lines.iter().map(|line| line.rect.height).sum();
-        output.push(BlockBox {
-            block_index: index,
-            rect: Rect::new(left, block_top, width, block_height),
-            lines,
-        });
-        *y += block_height + format.space_after_pt.max(0.0);
+                *y += format.space_before_pt.max(0.0);
+                let block_top = *y;
+                let lines = layout_paragraph(paragraph, block_top, shaper, options, left, width)?;
+                let block_height: f32 = lines.iter().map(|line| line.rect.height).sum();
+                output.push(BlockBox {
+                    block_index: index,
+                    rect: Rect::new(left, block_top, width, block_height),
+                    lines,
+                    media: None,
+                });
+                *y += block_height + format.space_after_pt.max(0.0);
+            }
+            Block::Media(media) => {
+                let media_width = media.width_pt().unwrap_or(width).min(width).max(0.0);
+                let media_height = media.height_pt().unwrap_or(options.font_size_pt).max(0.0);
+                output.push(BlockBox {
+                    block_index: index,
+                    rect: Rect::new(left, *y, media_width, media_height),
+                    lines: Vec::new(),
+                    media: Some(media.media().clone()),
+                });
+                *y += media_height;
+            }
+        }
     }
     Ok(output)
 }

@@ -62,10 +62,11 @@ impl Document {
         let target = match movement {
             Movement::WordLeft => {
                 if offset == 0 {
-                    if block == 0 {
-                        Position::START
-                    } else {
-                        Position::new(block - 1, self.paragraph(block - 1)?.text_len_bytes())
+                    match previous_paragraph(self, block) {
+                        Some(previous) => {
+                            Position::new(previous, self.paragraph(previous)?.text_len_bytes())
+                        }
+                        None => Position::START,
                     }
                 } else {
                     let text = paragraph.text();
@@ -74,10 +75,9 @@ impl Document {
             }
             Movement::WordRight => {
                 if offset == len {
-                    if block + 1 < self.block_count() {
-                        Position::new(block + 1, 0)
-                    } else {
-                        position
+                    match next_paragraph(self, block) {
+                        Some(next) => Position::new(next, 0),
+                        None => position,
                     }
                 } else {
                     let text = paragraph.text();
@@ -86,20 +86,10 @@ impl Document {
             }
             Movement::ParagraphStart => Position::new(block, 0),
             Movement::ParagraphEnd => Position::new(block, len),
-            Movement::ParagraphUp => {
-                if block == 0 {
-                    Position::START
-                } else {
-                    Position::new(block - 1, 0)
-                }
-            }
-            Movement::ParagraphDown => {
-                if block + 1 < self.block_count() {
-                    Position::new(block + 1, 0)
-                } else {
-                    Position::end_of(self)
-                }
-            }
+            Movement::ParagraphUp => previous_paragraph(self, block)
+                .map_or(Position::START, |previous| Position::new(previous, 0)),
+            Movement::ParagraphDown => next_paragraph(self, block)
+                .map_or_else(|| Position::end_of(self), |next| Position::new(next, 0)),
             Movement::DocumentStart => Position::START,
             Movement::DocumentEnd => Position::end_of(self),
         };
@@ -156,6 +146,17 @@ fn next_word_boundary(text: &str, offset: usize) -> usize {
         }
     }
     len
+}
+
+fn previous_paragraph(document: &Document, block: usize) -> Option<usize> {
+    (0..block)
+        .rev()
+        .find(|index| document.blocks()[*index].as_paragraph().is_some())
+}
+
+fn next_paragraph(document: &Document, block: usize) -> Option<usize> {
+    (block + 1..document.block_count())
+        .find(|index| document.blocks()[*index].as_paragraph().is_some())
 }
 
 #[cfg(test)]
@@ -370,6 +371,42 @@ mod tests {
             document
                 .move_position(Position::new(0, 5), Movement::WordRight)
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn navigation_skips_media_blocks() {
+        let mut document = Document::new();
+
+        let mut first = Paragraph::new();
+        first.push_text("a", CharacterFormat::default()).unwrap();
+        document.push_paragraph(first).unwrap();
+
+        document
+            .push_media(crate::MediaBlock::new(crate::MediaRef::image("x.png")))
+            .unwrap();
+
+        let mut second = Paragraph::new();
+        second.push_text("b", CharacterFormat::default()).unwrap();
+        document.push_paragraph(second).unwrap();
+
+        assert_eq!(
+            document
+                .move_position(Position::new(2, 0), Movement::WordLeft)
+                .unwrap(),
+            Position::new(0, 1)
+        );
+        assert_eq!(
+            document
+                .move_position(Position::new(0, 1), Movement::WordRight)
+                .unwrap(),
+            Position::new(2, 0)
+        );
+        assert_eq!(
+            document
+                .move_position(Position::new(2, 0), Movement::ParagraphUp)
+                .unwrap(),
+            Position::new(0, 0)
         );
     }
 }

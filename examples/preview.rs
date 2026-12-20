@@ -55,6 +55,11 @@ fn render(document: &Document, mode: Mode) {
     for block in document.blocks() {
         match block {
             Block::Paragraph(paragraph) => render_paragraph(paragraph, &mut state, mode),
+            Block::Media(media) => println!(
+                "[media: {:?} {}]",
+                media.media().kind(),
+                media.media().source()
+            ),
             _ => println!("[unsupported block]"),
         }
     }
