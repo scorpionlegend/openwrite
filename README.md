@@ -14,7 +14,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 2 | Text editing, cursor, selection, undo/redo | Done |
 | 3 | Formatting and typography | Done |
 | 4 | Document layout and rendering interfaces | Done |
-| 5 | Images and media | In progress |
+| 5 | Images and media | Done |
 | 6 | HTML import and export | Planned |
 | 7 | Advanced customization and animation integration | Planned |
 | 8 | GUI demonstration application (optional) | Planned |
@@ -46,13 +46,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Media references and block-level media for images, animations, audio, video and embedded objects
 - GIF-style animation metadata (frames, delays, loop count) with a playback cursor
 - Media alignment, aspect-ratio sizing, square text wrapping and alternative text
+- Validated media references with a scheme allowlist, MIME/kind checks and safe data URIs
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
 - Concrete GUI backends (Slint adapter)
-- Media reference validation and sanitization
 - HTML import/export
 - Document templates and custom stationery
 - A GUI demonstration application

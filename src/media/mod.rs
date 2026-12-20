@@ -29,7 +29,9 @@ pub enum MediaKind {
 /// A reference to application-owned media.
 ///
 /// `source` is an opaque URL, path, content ID or store key. The application
-/// decides how to resolve it.
+/// decides how to resolve it. [`MediaRef::validate`] accepts relative paths,
+/// `http`, `https`, `cid` and media-only `data:` URIs; other schemes are
+/// rejected.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MediaRef {
     source: String,
@@ -80,12 +82,17 @@ impl MediaRef {
         self.mime_type.as_deref()
     }
 
-    /// Checks that the reference is well-formed.
+    /// Checks that the reference is well-formed and uses a supported scheme.
+    ///
+    /// Relative paths, `http`, `https`, `cid` and media `data:` URIs are
+    /// accepted. A declared MIME type must be a bare `type/subtype` matching
+    /// the media kind.
     ///
     /// # Errors
     ///
     /// Returns [`Error::InvalidDocument`] when the source or MIME type is
-    /// empty, contains control characters, or is too long.
+    /// empty, contains control characters, is too long, uses an unsupported
+    /// scheme, or has an inconsistent MIME type.
     pub fn validate(&self) -> Result<()> {
         if self.source.trim().is_empty() {
             return Err(Error::InvalidDocument(
@@ -104,25 +111,140 @@ impl MediaRef {
         }
 
         if let Some(mime_type) = &self.mime_type {
-            if mime_type.trim().is_empty() {
-                return Err(Error::InvalidDocument(
-                    "media MIME type must not be empty".into(),
-                ));
-            }
             if mime_type.len() > 255 {
                 return Err(Error::InvalidDocument(
                     "media MIME type exceeds 255 bytes".into(),
                 ));
             }
-            if mime_type.chars().any(char::is_control) {
-                return Err(Error::InvalidDocument(
-                    "media MIME type must not contain control characters".into(),
-                ));
+            validate_mime_type(mime_type, self.kind)?;
+        }
+
+        match source_scheme(&self.source) {
+            None => {
+                if self.source.trim_start().starts_with("//") {
+                    return Err(Error::InvalidDocument(
+                        "protocol-relative media URLs are not supported".into(),
+                    ));
+                }
+            }
+            Some(scheme) => {
+                if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+                    let rest = self
+                        .source
+                        .trim()
+                        .split_once("://")
+                        .map_or("", |(_, rest)| rest);
+                    if rest.is_empty() {
+                        return Err(Error::InvalidDocument(
+                            "HTTP media URL must include a host".into(),
+                        ));
+                    }
+                } else if scheme.eq_ignore_ascii_case("cid") {
+                    if self.source.trim()[4..].is_empty() {
+                        return Err(Error::InvalidDocument(
+                            "content-ID media reference must not be empty".into(),
+                        ));
+                    }
+                } else if scheme.eq_ignore_ascii_case("data") {
+                    validate_data_uri(&self.source, self.kind)?;
+                } else {
+                    return Err(Error::InvalidDocument(format!(
+                        "unsupported media scheme `{scheme}`"
+                    )));
+                }
             }
         }
 
         Ok(())
     }
+}
+
+fn source_scheme(source: &str) -> Option<&str> {
+    let trimmed = source.trim();
+    let (candidate, rest) = trimmed.split_once(':')?;
+
+    if candidate.is_empty()
+        || candidate.contains('/')
+        || candidate.contains('\\')
+        || !candidate
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.'))
+    {
+        return None;
+    }
+
+    // Windows drive letters, e.g. `C:\fonts\a.ttf`, are paths, not schemes.
+    if candidate.len() == 1 && (rest.starts_with('\\') || rest.starts_with('/')) {
+        return None;
+    }
+
+    Some(candidate)
+}
+
+fn validate_mime_type(mime_type: &str, kind: MediaKind) -> Result<()> {
+    let trimmed = mime_type.trim();
+    let Some((top, subtype)) = trimmed.split_once('/') else {
+        return Err(Error::InvalidDocument(
+            "media MIME type must be `type/subtype`".into(),
+        ));
+    };
+    if top.is_empty()
+        || subtype.is_empty()
+        || subtype.contains('/')
+        || !top.chars().all(is_mime_token_char)
+        || !subtype.chars().all(is_mime_token_char)
+    {
+        return Err(Error::InvalidDocument(
+            "media MIME type must be `type/subtype`".into(),
+        ));
+    }
+
+    let top = top.to_ascii_lowercase();
+    let matches_kind = match kind {
+        MediaKind::Image | MediaKind::Animation => top == "image",
+        MediaKind::Audio => top == "audio",
+        MediaKind::Video => top == "video",
+        MediaKind::Embedded => true,
+    };
+    if !matches_kind {
+        return Err(Error::InvalidDocument(format!(
+            "media MIME type `{trimmed}` does not match the media kind"
+        )));
+    }
+
+    Ok(())
+}
+
+fn is_mime_token_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || matches!(ch, '!' | '#' | '$' | '&' | '^' | '_' | '.' | '+' | '-')
+}
+
+fn validate_data_uri(source: &str, kind: MediaKind) -> Result<()> {
+    let trimmed = source.trim();
+    let Some((metadata, _payload)) = trimmed.split_once(',') else {
+        return Err(Error::InvalidDocument(
+            "data URI must contain a payload".into(),
+        ));
+    };
+    let media_type = metadata
+        .split_once(':')
+        .map_or("", |(_, rest)| rest)
+        .split(';')
+        .next()
+        .unwrap_or("");
+
+    validate_mime_type(media_type, kind)?;
+    let top = media_type
+        .split_once('/')
+        .map_or("", |(top, _)| top)
+        .to_ascii_lowercase();
+    if !matches!(top.as_str(), "image" | "audio" | "video") {
+        return Err(Error::InvalidDocument(
+            "data URI media must be an image, audio or video type".into(),
+        ));
+    }
+
+    Ok(())
 }
 
 /// A single animation frame.
@@ -602,6 +724,71 @@ mod tests {
                     .is_err()
             );
         }
+    }
+
+    #[test]
+    fn media_reference_scheme_validation() {
+        for allowed in [
+            "assets/logo.png",
+            "C:\\fonts\\logo.ttf",
+            "https://example.com/a.png",
+            "http://example.com/a.png",
+            "cid:image1",
+            "data:image/png;base64,AAAA",
+        ] {
+            assert!(
+                MediaRef::image(allowed).validate().is_ok(),
+                "expected {allowed} to be accepted"
+            );
+        }
+
+        for rejected in [
+            "javascript:alert(1)",
+            "vbscript:msgbox(1)",
+            "file:///etc/passwd",
+            "ftp://example.com/a.png",
+            "//example.com/a.png",
+            "data:text/html,<script>alert(1)</script>",
+        ] {
+            assert!(
+                MediaRef::image(rejected).validate().is_err(),
+                "expected {rejected} to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn media_mime_type_must_match_kind() {
+        assert!(
+            MediaRef::image("x.png")
+                .with_mime_type("image/png")
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            MediaRef::image("x.png")
+                .with_mime_type("audio/mpeg")
+                .validate()
+                .is_err()
+        );
+        assert!(
+            MediaRef::new("x.mp4", MediaKind::Video)
+                .with_mime_type("video/mp4")
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            MediaRef::new("x.wav", MediaKind::Audio)
+                .with_mime_type("audio/wav")
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            MediaRef::image("x")
+                .with_mime_type("not-a-mime")
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]
