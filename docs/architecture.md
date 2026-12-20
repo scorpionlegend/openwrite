@@ -123,5 +123,6 @@ Security boundaries are documented in [security.md](security.md).
 - Doc tests for public examples.
 - Property-based tests in `tests/properties.rs` for JSON round-trips, arbitrary-input robustness, editing invariants and finite layout geometry.
 - Fuzz targets in `fuzz/` for document JSON, HTML import, template JSON and editing (`cargo fuzz`).
+- Criterion benchmarks in `benches/engine.rs`; see [performance.md](performance.md).
 - The optional GUI demo compiles and lints separately.
-- Release work still adds benchmarks and performance tuning.
+- Release work still adds API stabilization and release tooling.

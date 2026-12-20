@@ -146,6 +146,7 @@ impl TextShaper {
         validate_positive("max width", max_width_pt)?;
 
         let glyphs = shaped.glyphs();
+        let widths = WidthIndex::new(glyphs);
         let mut ranges: Vec<Range<usize>> = Vec::new();
 
         if !text.is_empty() {
@@ -161,7 +162,7 @@ impl TextShaper {
                 if opportunity == BreakOpportunity::Mandatory {
                     wrap_segment(
                         text,
-                        glyphs,
+                        &widths,
                         font_size_pt,
                         max_width_pt,
                         segment_start,
@@ -175,7 +176,7 @@ impl TextShaper {
             if segment_start < text.len() {
                 wrap_segment(
                     text,
-                    glyphs,
+                    &widths,
                     font_size_pt,
                     max_width_pt,
                     segment_start,
@@ -199,7 +200,7 @@ impl TextShaper {
                 }
             }
             lines.push(TextLine {
-                width: line_width(glyphs, range.start, range.end, font_size_pt),
+                width: widths.width(range.start, range.end) * font_size_pt,
                 text_range: range,
                 glyph_range: glyph_start.map_or(0..0, |start| start..glyph_end),
             });
@@ -225,7 +226,7 @@ fn validate_positive(name: &str, value: f32) -> Result<()> {
 #[allow(clippy::too_many_arguments)]
 fn wrap_segment(
     text: &str,
-    glyphs: &[ShapedGlyph],
+    widths: &WidthIndex,
     font_size_pt: f32,
     max_width_pt: f32,
     start: usize,
@@ -254,7 +255,7 @@ fn wrap_segment(
             if offset <= line_start {
                 continue;
             }
-            if line_width(glyphs, line_start, offset, font_size_pt) <= max_width_pt {
+            if widths.width(line_start, offset) * font_size_pt <= max_width_pt {
                 chosen = Some(offset);
             } else {
                 break;
@@ -262,7 +263,7 @@ fn wrap_segment(
         }
 
         let line_end = chosen.unwrap_or_else(|| {
-            furthest_grapheme(text, glyphs, font_size_pt, line_start, end, max_width_pt)
+            furthest_grapheme(text, widths, font_size_pt, line_start, end, max_width_pt)
         });
 
         lines.push(line_start..trim_end(text, line_start, line_end));
@@ -280,18 +281,48 @@ fn wrap_segment(
     }
 }
 
-fn line_width(glyphs: &[ShapedGlyph], start: usize, end: usize, font_size_pt: f32) -> f32 {
-    glyphs
-        .iter()
-        .filter(|glyph| glyph.cluster >= start && glyph.cluster < end)
-        .map(|glyph| glyph.x_advance)
-        .sum::<f32>()
-        * font_size_pt
+/// Prefix sums of glyph advances ordered by source cluster.
+///
+/// Glyph clusters are monotonic for LTR runs but descend inside RTL runs, so
+/// sorting once lets width queries use binary search instead of a linear scan.
+struct WidthIndex {
+    clusters: Vec<usize>,
+    prefix: Vec<f32>,
+}
+
+impl WidthIndex {
+    fn new(glyphs: &[ShapedGlyph]) -> Self {
+        let mut entries: Vec<(usize, f32)> = glyphs
+            .iter()
+            .map(|glyph| (glyph.cluster, glyph.x_advance))
+            .collect();
+        entries.sort_by_key(|(cluster, _)| *cluster);
+
+        let mut clusters = Vec::with_capacity(entries.len());
+        let mut prefix = Vec::with_capacity(entries.len() + 1);
+        prefix.push(0.0);
+        for (cluster, advance) in entries {
+            clusters.push(cluster);
+            let previous = prefix[prefix.len() - 1];
+            prefix.push(previous + advance);
+        }
+
+        Self { clusters, prefix }
+    }
+
+    fn width(&self, start: usize, end: usize) -> f32 {
+        if start >= end {
+            return 0.0;
+        }
+        let low = self.clusters.partition_point(|cluster| *cluster < start);
+        let high = self.clusters.partition_point(|cluster| *cluster < end);
+        self.prefix[high] - self.prefix[low]
+    }
 }
 
 fn furthest_grapheme(
     text: &str,
-    glyphs: &[ShapedGlyph],
+    widths: &WidthIndex,
     font_size_pt: f32,
     start: usize,
     limit: usize,
@@ -300,7 +331,7 @@ fn furthest_grapheme(
     let mut best = start;
     for (index, grapheme) in text[start..limit].grapheme_indices(true) {
         let end = start + index + grapheme.len();
-        if line_width(glyphs, start, end, font_size_pt) <= max_width_pt {
+        if widths.width(start, end) * font_size_pt <= max_width_pt {
             best = end;
         } else {
             break;
@@ -507,5 +538,33 @@ mod tests {
         let line = &layout.lines()[0];
         assert_eq!(line.glyph_range.start, 0);
         assert_eq!(line.glyph_range.end, layout.shaped().glyph_count());
+    }
+
+    #[test]
+    fn width_index_matches_linear_scan() {
+        let glyph = |cluster, advance| ShapedGlyph {
+            glyph_id: 0,
+            cluster,
+            x_advance: advance,
+            y_advance: 0.0,
+            x_offset: 0.0,
+            y_offset: 0.0,
+        };
+        let glyphs = vec![glyph(5, 1.5), glyph(0, 2.0), glyph(5, 0.5), glyph(2, 1.0)];
+        let index = WidthIndex::new(&glyphs);
+
+        for start in 0..8 {
+            for end in start..8 {
+                let expected: f32 = glyphs
+                    .iter()
+                    .filter(|glyph| glyph.cluster >= start && glyph.cluster < end)
+                    .map(|glyph| glyph.x_advance)
+                    .sum();
+                assert!(
+                    (index.width(start, end) - expected).abs() < 1e-6,
+                    "{start}..{end}"
+                );
+            }
+        }
     }
 }

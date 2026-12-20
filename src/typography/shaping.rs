@@ -196,7 +196,12 @@ impl TextShaper {
         let bidi = bidi_runs(text, None);
         let mut runs: Vec<PendingRun> = Vec::new();
         for (index, cluster) in text.grapheme_indices(true) {
-            let script = cluster_script(cluster);
+            let mut script = cluster_script(cluster);
+            if matches!(script, Script::Common | Script::Inherited | Script::Unknown) {
+                if let Some(previous) = runs.last() {
+                    script = previous.script;
+                }
+            }
             let font = cluster_font(cluster, &resolved, primary);
             let level = level_at(&bidi, index);
             let end = index + cluster.len();
@@ -446,6 +451,17 @@ mod tests {
             glyphs = run.glyph_range.end;
         }
         assert_eq!(glyphs, shaped.glyph_count());
+    }
+
+    #[test]
+    fn common_script_clusters_join_previous_run() {
+        let shaper = TextShaper::with_system_fonts();
+        if shaper.fonts().is_empty() {
+            return;
+        }
+
+        let shaped = shaper.shape("hello world", &FontRequest::default());
+        assert_eq!(shaped.runs().len(), 1);
     }
 
     #[test]

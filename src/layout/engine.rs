@@ -427,6 +427,8 @@ fn layout_paragraph(
 
     let mut lines = Vec::with_capacity(line_texts.len());
     let mut y = top;
+    let mut metrics_cache: std::collections::HashMap<FontFaceId, Option<crate::FontMetrics>> =
+        std::collections::HashMap::new();
 
     for (line_index, line) in line_texts.iter().enumerate() {
         let is_first = line_index == 0;
@@ -465,7 +467,10 @@ fn layout_paragraph(
         let mut descent = 0.0f32;
         let mut line_gap = 0.0f32;
         for item in &measured {
-            match shaper.fonts().metrics(item.font) {
+            let metrics = *metrics_cache
+                .entry(item.font)
+                .or_insert_with(|| shaper.fonts().metrics(item.font));
+            match metrics {
                 Some(metrics) => {
                     ascent = ascent.max(metrics.ascent * item.size_pt);
                     descent = descent.max(metrics.descent * item.size_pt);

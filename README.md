@@ -116,6 +116,7 @@ OpenWrite/
 ├── docs/
 │   ├── architecture.md
 │   ├── html.md
+│   ├── performance.md
 │   ├── rendering.md
 │   └── security.md
 ├── examples/
@@ -176,6 +177,7 @@ reimplementations.
 cargo test
 cargo test --doc
 cargo test --test properties
+cargo bench
 cargo build --examples
 ```
 
