@@ -169,30 +169,29 @@ fn export_blocks(blocks: &[Block], out: &mut String) {
     let mut list: Option<ListGroup> = None;
 
     for block in blocks {
-        match block {
-            Block::Paragraph(paragraph) if paragraph.format().list.is_some() => {
-                let format = paragraph.format().list.as_ref().expect("checked above");
-                let same = list
-                    .as_ref()
-                    .is_some_and(|group| group.kind == format.kind && group.level == format.level);
-                if !same {
-                    flush_list(&mut list, out);
-                    list = Some(ListGroup {
-                        kind: format.kind,
-                        level: format.level,
-                        start: format.start,
-                        items: Vec::new(),
-                    });
-                }
-                if let Some(group) = &mut list {
-                    group.items.push(export_inline(paragraph));
-                }
-            }
-            _ => {
+        if let Block::Paragraph(paragraph) = block
+            && let Some(format) = paragraph.format().list.as_ref()
+        {
+            let same = list
+                .as_ref()
+                .is_some_and(|group| group.kind == format.kind && group.level == format.level);
+            if !same {
                 flush_list(&mut list, out);
-                export_block(block, out);
+                list = Some(ListGroup {
+                    kind: format.kind,
+                    level: format.level,
+                    start: format.start,
+                    items: Vec::new(),
+                });
             }
+            if let Some(group) = &mut list {
+                group.items.push(export_inline(paragraph));
+            }
+            continue;
         }
+
+        flush_list(&mut list, out);
+        export_block(block, out);
     }
 
     flush_list(&mut list, out);

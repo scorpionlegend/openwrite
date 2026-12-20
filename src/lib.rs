@@ -52,8 +52,9 @@ pub use document::{
     Document, DocumentMetadata, DocumentTemplate, Inline, Limits, Paragraph, TextRun,
 };
 pub use editing::{
-    CharacterFormatChange, ClipboardContent, FormatRange, History, KeyboardCommand, KeyboardResult,
-    Movement, ParagraphFormatChange, Position, Selection, SelectionDirection,
+    CharacterFormatChange, ClipboardContent, DEFAULT_HISTORY_LIMIT, FormatRange, History,
+    KeyboardCommand, KeyboardResult, Movement, ParagraphFormatChange, Position, Selection,
+    SelectionDirection,
 };
 pub use errors::{Error, Result};
 pub use formatting::{

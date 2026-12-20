@@ -18,7 +18,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 6 | HTML import and export | Done |
 | 7 | Advanced customization and animation integration | Done |
 | 8 | GUI demonstration application (optional) | Done |
-| 9 | Documentation, testing, optimization, release | Planned |
+| 9 | Documentation, testing, optimization, release | In progress |
 
 ### What works today
 
@@ -112,10 +112,12 @@ cargo run
 OpenWrite/
 ├── Cargo.toml
 ├── README.md
+├── SECURITY.md
 ├── docs/
 │   ├── architecture.md
 │   ├── html.md
-│   └── rendering.md
+│   ├── rendering.md
+│   └── security.md
 ├── examples/
 │   ├── basic_document.rs
 │   ├── editor_demo.rs
@@ -176,9 +178,13 @@ cargo build --examples
 - The JSON envelope is checked for the OpenWrite format marker and a supported version.
 - Documents are pure data: no executable content, scripts or embedded objects are accepted.
 - Text is validated for NUL characters; formatting values must be finite and in range.
+- HTML import is sanitized against a tag/attribute/URL allowlist before parsing.
+- Hyperlinks and media references use scheme allowlists; HTML nesting depth is bounded.
 - Unknown fields are currently ignored by `serde` for forward compatibility; unsupported format versions are rejected.
 
-OpenWrite is not yet hardened against every adversarial input. Malformed HTML handling, media reference validation and a full security review are planned with the HTML and media phases.
+The full threat model, guarantees, limits and known gaps are in
+[docs/security.md](docs/security.md). Report vulnerabilities privately as
+described in [SECURITY.md](SECURITY.md).
 
 ## License
 

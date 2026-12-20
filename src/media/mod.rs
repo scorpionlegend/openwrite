@@ -140,7 +140,7 @@ impl MediaRef {
                         ));
                     }
                 } else if scheme.eq_ignore_ascii_case("cid") {
-                    if self.source.trim()[4..].is_empty() {
+                    if self.source.trim().get(4..).unwrap_or("").is_empty() {
                         return Err(Error::InvalidDocument(
                             "content-ID media reference must not be empty".into(),
                         ));

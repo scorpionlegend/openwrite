@@ -860,6 +860,13 @@ mod tests {
     }
 
     #[test]
+    fn deeply_nested_html_is_bounded() {
+        let html = format!("{}x{}", "<div>".repeat(2000), "</div>".repeat(2000));
+        let document = from_html(&html).unwrap();
+        assert!(document.validate().is_ok());
+    }
+
+    #[test]
     fn legacy_font_attributes_are_imported() {
         let document =
             from_html(r#"<p><font color="red" face="Arial" size="5">x</font></p>"#).unwrap();

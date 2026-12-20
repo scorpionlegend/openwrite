@@ -17,7 +17,7 @@ use crate::errors::Error;
 
 pub use clipboard::ClipboardContent;
 pub use format::{CharacterFormatChange, FormatRange, ParagraphFormatChange};
-pub use history::History;
+pub use history::{DEFAULT_HISTORY_LIMIT, History};
 pub use keyboard::{KeyboardCommand, KeyboardResult};
 pub use navigation::Movement;
 pub use position::Position;

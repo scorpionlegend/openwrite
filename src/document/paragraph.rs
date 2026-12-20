@@ -15,7 +15,8 @@ pub struct TextRun {
 
 impl TextRun {
     /// Creates a text run. The text may be empty until the run is inserted into
-    /// a paragraph; [`Paragraph::validate`] rejects empty runs.
+    /// a paragraph; [`Document::validate`](crate::Document::validate) rejects
+    /// empty runs.
     #[must_use]
     pub fn new(text: impl Into<String>, format: CharacterFormat) -> Self {
         Self {

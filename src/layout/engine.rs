@@ -542,26 +542,27 @@ fn layout_paragraph(
                 });
             }
 
-            let char_len = text[item.glyph.cluster..]
-                .chars()
-                .next()
+            let char_len = text
+                .get(item.glyph.cluster..)
+                .and_then(|rest| rest.chars().next())
                 .map_or(0, |ch| ch.len_utf8());
-            let run = runs.last_mut().expect("run was just pushed");
-            if run.glyphs.is_empty() {
-                run.text_range = item.glyph.cluster..item.glyph.cluster + char_len;
-            } else {
-                run.text_range.start = run.text_range.start.min(item.glyph.cluster);
-                run.text_range.end = run.text_range.end.max(item.glyph.cluster + char_len);
+            if let Some(run) = runs.last_mut() {
+                if run.glyphs.is_empty() {
+                    run.text_range = item.glyph.cluster..item.glyph.cluster + char_len;
+                } else {
+                    run.text_range.start = run.text_range.start.min(item.glyph.cluster);
+                    run.text_range.end = run.text_range.end.max(item.glyph.cluster + char_len);
+                }
+                run.glyphs.push(PositionedGlyph {
+                    glyph_id: item.glyph.glyph_id,
+                    cluster: item.glyph.cluster,
+                    x: pen + item.glyph.x_offset * item.size_pt,
+                    y: baseline,
+                    advance: item.advance,
+                    x_offset: item.glyph.x_offset * item.size_pt,
+                    y_offset: item.glyph.y_offset * item.size_pt,
+                });
             }
-            run.glyphs.push(PositionedGlyph {
-                glyph_id: item.glyph.glyph_id,
-                cluster: item.glyph.cluster,
-                x: pen + item.glyph.x_offset * item.size_pt,
-                y: baseline,
-                advance: item.advance,
-                x_offset: item.glyph.x_offset * item.size_pt,
-                y_offset: item.glyph.y_offset * item.size_pt,
-            });
             pen += item.advance;
         }
 

@@ -35,23 +35,29 @@ Dependencies point downward. The document model does not know about GUIs, render
 ```text
 Document
 ├── DocumentMetadata (title, author, subject, language, timestamps)
+├── Background / optional Border
+├── header / footer: Vec<Block>
 └── blocks: Vec<Block>
-    └── Block::Paragraph(Paragraph)
-        ├── ParagraphFormat
-        └── content: Vec<Inline>
-            └── Inline::Text(TextRun)
-                ├── text: String
-                └── CharacterFormat
+    ├── Block::Paragraph(Paragraph)
+    │   ├── ParagraphFormat
+    │   └── content: Vec<Inline>
+    │       └── Inline::Text(TextRun)
+    │           ├── text: String
+    │           └── CharacterFormat
+    └── Block::Media(MediaBlock)
+        ├── MediaRef (source, kind, MIME type)
+        ├── optional width / height / aspect ratio
+        └── optional Animation
 ```
 
 Design choices:
 
-- **Blocks are an enum.** Paragraphs are the only block type today. Images, tables and other blocks can be added as variants; the enum is `#[non_exhaustive]` so downstream matches remain source-compatible.
-- **Inline content is an enum.** Only text runs exist today; hyperlinks and inline images will be added as variants.
+- **Blocks are an enum.** Paragraphs and media blocks exist today; the enum is `#[non_exhaustive]` so more block types can be added.
+- **Inline content is an enum.** Only text runs exist today. Hyperlinks are a character-format attribute; inline media objects are not modeled yet.
 - **Formatting is stored per run.** A formatting range is a sequence of adjacent runs. `Paragraph::push_text` merges equal-format neighbors and `Paragraph::normalize` compacts the run list. This represents multiple, overlapping formatting ranges without a separate interval structure, and it maps naturally to HTML spans and GUI text layout.
 - **Fields that need invariants are private.** `Document` and `Paragraph` expose read accessors and checked mutation methods rather than public vectors.
 - **Formatting structs are public data.** `CharacterFormat` and `ParagraphFormat` are plain structs with builder helpers; they are validated at document boundaries.
-- **Units are typographic points** for font sizes, spacing and indentation. Layout code will convert points to device-independent pixels.
+- **Units are typographic points** for font sizes, spacing and indentation. Layout reports points directly; rendering backends map them to device pixels.
 
 ## Validation and limits
 
@@ -94,21 +100,26 @@ Future formats (for example a binary format) will live under `serialization` alo
 
 A single non-exhaustive `Error` enum with a `Result<T>` alias covers the engine today. Later subsystems can add variants without breaking downstream matches.
 
-## Planned subsystems
+## Subsystems
+
+All core subsystems are implemented:
 
 | Module | Phase | Purpose |
 | --- | --- | --- |
-| `editing` | 2 | Cursor, selection, insert/delete, undo/redo |
-| `typography` | 3 | Font management, shaping, Unicode, fallback |
-| `layout` | 4 | Line breaking, block layout, headers/footers, decorations |
-| `rendering` | 4 | GUI-independent display lists and backend interfaces |
-| `media` | 5 | Images, GIF animation data, sizing, wrapping, alt text |
-| `html` | 6 | Sanitized HTML import/export with inline CSS |
-| `document` | 7 | Templates, backgrounds, stationery |
+| `editing` | 2 | Cursor, selection, insert/delete, navigation, clipboard, history, formatting |
+| `typography` | 3 | Fonts, bidi, shaping, fallback, measurement, line breaking |
+| `layout` | 4 | Block/inline layout, display lists, caret and selection geometry |
+| `rendering` | 4 | `DocumentView` and the `RenderBackend` interface |
+| `media` | 5 | Media references, animation metadata and playback |
+| `html` | 6 | Sanitized HTML import and email-compatible export |
+| `document` | 7 | Templates, backgrounds, borders, headers and footers |
+
+Security boundaries are documented in [security.md](security.md).
 
 ## Testing strategy
 
-- Unit tests next to each module for model invariants, formatting validation and serialization.
+- Unit tests next to each module for model invariants, formatting validation, layout geometry and serialization.
 - Integration tests against the public API in `tests/`.
 - Doc tests for public examples.
-- Later phases add property tests for editing operations and round-trip tests for HTML.
+- The optional GUI demo compiles and lints separately.
+- Release work adds property tests, fuzzing and benchmarks.
