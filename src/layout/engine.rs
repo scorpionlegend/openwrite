@@ -132,7 +132,7 @@ fn layout_blocks(
                     block_index: index,
                     rect: Rect::new(left, *y, media_width, media_height),
                     lines: Vec::new(),
-                    media: Some(media.media().clone()),
+                    media: Some(media.clone()),
                 });
                 *y += media_height;
             }

@@ -10,7 +10,7 @@ use std::ops::Range;
 use crate::document::BorderStyle;
 use crate::formatting::Color;
 use crate::layout::{BlockBox, DocumentLayout, Rect};
-use crate::media::MediaRef;
+use crate::media::{Animation, MediaRef};
 use crate::typography::FontFaceId;
 
 /// An ordered list of painting commands.
@@ -93,6 +93,8 @@ pub enum DisplayCommand {
         rect: Rect,
         /// Media reference for the renderer to resolve.
         media: MediaRef,
+        /// Animation metadata for animated media.
+        animation: Option<Animation>,
     },
     /// Draw a positioned text run.
     DrawText(DisplayText),
@@ -198,10 +200,11 @@ impl DocumentLayout {
 }
 
 fn push_block(commands: &mut Vec<DisplayCommand>, block: &BlockBox) {
-    if let Some(media) = &block.media {
+    if let Some(block_media) = &block.media {
         commands.push(DisplayCommand::DrawMedia {
             rect: block.rect,
-            media: media.clone(),
+            media: block_media.media().clone(),
+            animation: block_media.animation().cloned(),
         });
         return;
     }
@@ -390,7 +393,7 @@ mod tests {
             .commands()
             .iter()
             .find_map(|command| match command {
-                DisplayCommand::DrawMedia { rect, media } => Some((*rect, media)),
+                DisplayCommand::DrawMedia { rect, media, .. } => Some((*rect, media)),
                 _ => None,
             })
             .expect("media command");

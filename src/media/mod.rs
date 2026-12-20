@@ -38,7 +38,6 @@ pub struct MediaRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mime_type: Option<String>,
 }
-
 impl MediaRef {
     /// Creates a media reference.
     #[must_use]
@@ -126,6 +125,206 @@ impl MediaRef {
     }
 }
 
+/// A single animation frame.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnimationFrame {
+    media: MediaRef,
+    #[serde(default)]
+    delay_ms: u16,
+}
+
+impl AnimationFrame {
+    /// Creates a frame with a display duration.
+    #[must_use]
+    pub fn new(media: MediaRef, delay_ms: u16) -> Self {
+        Self { media, delay_ms }
+    }
+
+    /// The frame's image reference.
+    #[must_use]
+    pub fn media(&self) -> &MediaRef {
+        &self.media
+    }
+
+    /// Display duration in milliseconds.
+    #[must_use]
+    pub fn delay_ms(&self) -> u16 {
+        self.delay_ms
+    }
+
+    /// Validates the frame's media reference.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidDocument`] when the reference is invalid.
+    pub fn validate(&self) -> Result<()> {
+        self.media.validate()
+    }
+}
+
+/// Maximum number of frames accepted in one animation.
+pub const MAX_ANIMATION_FRAMES: usize = 10_000;
+
+/// GIF-style animation metadata attached to a media block.
+///
+/// The engine stores frame references, delays and loop count. Decoding frames
+/// and driving playback timers are integration responsibilities.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Animation {
+    #[serde(default)]
+    frames: Vec<AnimationFrame>,
+    /// `0` means loop forever; otherwise the total number of plays.
+    #[serde(default)]
+    loop_count: u16,
+}
+
+impl Animation {
+    /// Loop count value for infinite playback.
+    pub const INFINITE: u16 = 0;
+
+    /// Creates an animation from frames.
+    #[must_use]
+    pub fn new(frames: Vec<AnimationFrame>) -> Self {
+        Self {
+            frames,
+            loop_count: Self::INFINITE,
+        }
+    }
+
+    /// Sets the loop count (`0` = infinite).
+    #[must_use]
+    pub fn with_loop_count(mut self, loop_count: u16) -> Self {
+        self.loop_count = loop_count;
+        self
+    }
+
+    /// The animation frames.
+    #[must_use]
+    pub fn frames(&self) -> &[AnimationFrame] {
+        &self.frames
+    }
+
+    /// The loop count (`0` = infinite).
+    #[must_use]
+    pub fn loop_count(&self) -> u16 {
+        self.loop_count
+    }
+
+    /// Total duration of one play-through in milliseconds.
+    #[must_use]
+    pub fn duration_ms(&self) -> u64 {
+        self.frames
+            .iter()
+            .map(|frame| u64::from(frame.delay_ms))
+            .sum()
+    }
+
+    /// The frame visible at `elapsed_ms`, cycling through the animation.
+    ///
+    /// Returns `None` for an animation without frames.
+    #[must_use]
+    pub fn frame_index_at(&self, elapsed_ms: u64) -> Option<usize> {
+        if self.frames.is_empty() {
+            return None;
+        }
+        let duration = self.duration_ms();
+        if duration == 0 {
+            return Some(0);
+        }
+
+        let position = elapsed_ms % duration;
+        let mut cursor = 0u64;
+        for (index, frame) in self.frames.iter().enumerate() {
+            cursor += u64::from(frame.delay_ms);
+            if position < cursor {
+                return Some(index);
+            }
+        }
+        Some(self.frames.len() - 1)
+    }
+
+    /// Whether finite playback has completed at `elapsed_ms`.
+    ///
+    /// Always false for infinite animations.
+    #[must_use]
+    pub fn is_finished_at(&self, elapsed_ms: u64) -> bool {
+        if self.loop_count == 0 || self.frames.is_empty() {
+            return false;
+        }
+        let duration = self.duration_ms();
+        duration > 0 && elapsed_ms >= duration.saturating_mul(u64::from(self.loop_count))
+    }
+
+    /// Validates frames, references and limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidDocument`] when the animation has no frames, too
+    /// many frames, or an invalid frame reference.
+    pub fn validate(&self) -> Result<()> {
+        if self.frames.is_empty() {
+            return Err(Error::InvalidDocument(
+                "animation must contain at least one frame".into(),
+            ));
+        }
+        if self.frames.len() > MAX_ANIMATION_FRAMES {
+            return Err(Error::InvalidDocument(format!(
+                "animation has more than {MAX_ANIMATION_FRAMES} frames"
+            )));
+        }
+        for frame in &self.frames {
+            frame.validate()?;
+        }
+        Ok(())
+    }
+}
+
+/// A playback cursor for an [`Animation`].
+///
+/// A frontend advances it from a timer and asks for the current frame. The
+/// engine does not start timers or decode frames.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct AnimationPlayer {
+    elapsed_ms: u64,
+}
+
+impl AnimationPlayer {
+    /// Creates a player at time zero.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Elapsed playback time in milliseconds.
+    #[must_use]
+    pub fn elapsed_ms(&self) -> u64 {
+        self.elapsed_ms
+    }
+
+    /// Rewinds to the first frame.
+    pub fn reset(&mut self) {
+        self.elapsed_ms = 0;
+    }
+
+    /// Advances playback and returns the frame index to display.
+    pub fn advance(&mut self, animation: &Animation, delta_ms: u64) -> Option<usize> {
+        self.elapsed_ms = self.elapsed_ms.saturating_add(delta_ms);
+        animation.frame_index_at(self.elapsed_ms)
+    }
+
+    /// The frame at the current time without advancing.
+    #[must_use]
+    pub fn frame_index(&self, animation: &Animation) -> Option<usize> {
+        animation.frame_index_at(self.elapsed_ms)
+    }
+
+    /// Whether finite playback has completed.
+    #[must_use]
+    pub fn is_finished(&self, animation: &Animation) -> bool {
+        animation.is_finished_at(self.elapsed_ms)
+    }
+}
+
 /// A block-level media item.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MediaBlock {
@@ -134,6 +333,8 @@ pub struct MediaBlock {
     width_pt: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     height_pt: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    animation: Option<Animation>,
 }
 
 impl MediaBlock {
@@ -144,7 +345,15 @@ impl MediaBlock {
             media,
             width_pt: None,
             height_pt: None,
+            animation: None,
         }
+    }
+
+    /// Attaches animation metadata.
+    #[must_use]
+    pub fn with_animation(mut self, animation: Animation) -> Self {
+        self.animation = Some(animation);
+        self
     }
 
     /// Sets the requested width in points.
@@ -179,6 +388,12 @@ impl MediaBlock {
         self.height_pt
     }
 
+    /// Animation metadata, if this media is animated.
+    #[must_use]
+    pub fn animation(&self) -> Option<&Animation> {
+        self.animation.as_ref()
+    }
+
     /// Validates the reference and dimensions.
     ///
     /// # Errors
@@ -195,6 +410,9 @@ impl MediaBlock {
                     )));
                 }
             }
+        }
+        if let Some(animation) = &self.animation {
+            animation.validate()?;
         }
         Ok(())
     }
@@ -263,5 +481,75 @@ mod tests {
                     .is_err()
             );
         }
+    }
+
+    #[test]
+    fn animation_timing_and_looping() {
+        let animation = Animation::new(vec![
+            AnimationFrame::new(MediaRef::image("0.png"), 100),
+            AnimationFrame::new(MediaRef::image("1.png"), 50),
+        ]);
+
+        assert_eq!(animation.duration_ms(), 150);
+        assert_eq!(animation.frame_index_at(0), Some(0));
+        assert_eq!(animation.frame_index_at(99), Some(0));
+        assert_eq!(animation.frame_index_at(100), Some(1));
+        assert_eq!(animation.frame_index_at(149), Some(1));
+        assert_eq!(animation.frame_index_at(150), Some(0));
+        assert!(!animation.is_finished_at(1_000_000));
+
+        let once = animation.clone().with_loop_count(1);
+        assert!(!once.is_finished_at(149));
+        assert!(once.is_finished_at(150));
+    }
+
+    #[test]
+    fn animation_validation() {
+        assert!(Animation::default().validate().is_err());
+        assert!(
+            Animation::new(vec![AnimationFrame::new(MediaRef::image("0.png"), 100)])
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            Animation::new(vec![AnimationFrame::new(MediaRef::image(""), 100)])
+                .validate()
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn animation_player_advances_and_resets() {
+        let animation = Animation::new(vec![
+            AnimationFrame::new(MediaRef::image("0.png"), 100),
+            AnimationFrame::new(MediaRef::image("1.png"), 100),
+        ]);
+        let mut player = AnimationPlayer::new();
+
+        assert_eq!(player.advance(&animation, 50), Some(0));
+        assert_eq!(player.advance(&animation, 60), Some(1));
+        assert_eq!(player.elapsed_ms(), 110);
+
+        player.reset();
+        assert_eq!(player.elapsed_ms(), 0);
+        assert_eq!(player.frame_index(&animation), Some(0));
+    }
+
+    #[test]
+    fn animated_media_block_roundtrips() {
+        let block = MediaBlock::new(
+            MediaRef::new("anim.gif", MediaKind::Animation).with_mime_type("image/gif"),
+        )
+        .with_animation(
+            Animation::new(vec![
+                AnimationFrame::new(MediaRef::image("0.png"), 100),
+                AnimationFrame::new(MediaRef::image("1.png"), 100),
+            ])
+            .with_loop_count(3),
+        );
+
+        assert!(block.validate().is_ok());
+        let json = serde_json::to_string(&block).unwrap();
+        assert_eq!(serde_json::from_str::<MediaBlock>(&json).unwrap(), block);
     }
 }

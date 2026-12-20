@@ -44,13 +44,14 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Selection and caret geometry (`DocumentLayout::caret_rect`, `selection_rects`)
 - GUI backend interface (`RenderBackend`, `DocumentView`) with Slint integration notes
 - Media references and block-level media for images, animations, audio, video and embedded objects
+- GIF-style animation metadata (frames, delays, loop count) with a playback cursor
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
 - Concrete GUI backends (Slint adapter)
-- GIF animation data, media sizing/wrapping and alternative text
+- Media sizing/wrapping and alternative text
 - HTML import/export
 - Document templates and custom stationery
 - A GUI demonstration application

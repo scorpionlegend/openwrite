@@ -36,6 +36,18 @@ impl RenderBackend for ConsoleBackend {
             DisplayCommand::DrawBackgroundImage { rect, source } => {
                 println!("background image {source} in {rect:?}");
             }
+            DisplayCommand::DrawMedia {
+                rect,
+                media,
+                animation,
+            } => {
+                println!(
+                    "media {} ({:?}) in {rect:?}, animated: {}",
+                    media.source(),
+                    media.kind(),
+                    animation.is_some()
+                );
+            }
             DisplayCommand::DrawText(text) => {
                 let origin = text.glyphs.first().map(|glyph| (glyph.x, glyph.y));
                 println!(

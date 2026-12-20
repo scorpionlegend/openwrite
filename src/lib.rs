@@ -62,7 +62,10 @@ pub use layout::{
     BlockBox, DisplayCommand, DisplayGlyph, DisplayList, DisplayText, DocumentLayout,
     LayoutOptions, LineBox, PositionedGlyph, PositionedRun, Rect,
 };
-pub use media::{MediaBlock, MediaKind, MediaRef};
+pub use media::{
+    Animation, AnimationFrame, AnimationPlayer, MAX_ANIMATION_FRAMES, MediaBlock, MediaKind,
+    MediaRef,
+};
 pub use rendering::{DocumentView, RenderBackend, render};
 pub use serialization::json::{from_json, to_json, to_json_pretty};
 pub use typography::{

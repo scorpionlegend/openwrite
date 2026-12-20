@@ -9,7 +9,7 @@ use std::ops::Range;
 use crate::document::{Background, Border};
 use crate::formatting::CharacterFormat;
 use crate::layout::Rect;
-use crate::media::MediaRef;
+use crate::media::MediaBlock;
 use crate::typography::FontFaceId;
 use crate::typography::TextDirection;
 
@@ -106,7 +106,7 @@ pub struct BlockBox {
     /// Laid-out lines.
     pub lines: Vec<LineBox>,
     /// Media carried by this block, if it is a media block.
-    pub media: Option<MediaRef>,
+    pub media: Option<MediaBlock>,
 }
 
 /// One laid-out line of a paragraph.
