@@ -16,7 +16,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 4 | Document layout and rendering interfaces | Done |
 | 5 | Images and media | Done |
 | 6 | HTML import and export | Done |
-| 7 | Advanced customization and animation integration | In progress |
+| 7 | Advanced customization and animation integration | Done |
 | 8 | GUI demonstration application (optional) | Planned |
 | 9 | Documentation, testing, optimization, release | Planned |
 
@@ -51,6 +51,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Email-compatible HTML export (`to_html`, `to_html_fragment`) with inline CSS, escaping, lists, media and document decorations
 - Document templates and stationery (`DocumentTemplate`) with apply/instantiate and versioned JSON
 - Background image placement (repeat, size, position) and configurable layout margins
+- Animation playback controller (`AnimationPlayback`) with play/pause, rate, seek, loop tracking and frame selection
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 

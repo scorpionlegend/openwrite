@@ -447,6 +447,148 @@ impl AnimationPlayer {
     }
 }
 
+/// The frame selected by an [`AnimationPlayback`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlaybackFrame {
+    /// Frame index within the animation.
+    pub frame_index: usize,
+    /// Zero-based loop iteration.
+    pub loop_index: u32,
+    /// Whether finite playback has completed.
+    pub finished: bool,
+}
+
+/// Stateful animation playback for frontend timers.
+///
+/// A GUI schedules ticks (for example every 16 ms), calls [`Self::tick`] with
+/// elapsed time, and draws the returned frame. The engine owns no timers.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AnimationPlayback {
+    elapsed_ms: u64,
+    playing: bool,
+    rate: f32,
+}
+
+impl Default for AnimationPlayback {
+    fn default() -> Self {
+        Self {
+            elapsed_ms: 0,
+            playing: true,
+            rate: 1.0,
+        }
+    }
+}
+
+impl AnimationPlayback {
+    /// Creates playback at time zero, playing at normal speed.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Elapsed playback time in milliseconds.
+    #[must_use]
+    pub fn elapsed_ms(&self) -> u64 {
+        self.elapsed_ms
+    }
+
+    /// Whether time advances on tick.
+    #[must_use]
+    pub fn is_playing(&self) -> bool {
+        self.playing
+    }
+
+    /// Playback rate multiplier.
+    #[must_use]
+    pub fn rate(&self) -> f32 {
+        self.rate
+    }
+
+    /// Sets the playback rate. Non-finite or non-positive values are ignored.
+    pub fn set_rate(&mut self, rate: f32) {
+        if rate.is_finite() && rate > 0.0 {
+            self.rate = rate;
+        }
+    }
+
+    /// Resumes playback.
+    pub fn play(&mut self) {
+        self.playing = true;
+    }
+
+    /// Pauses playback.
+    pub fn pause(&mut self) {
+        self.playing = false;
+    }
+
+    /// Rewinds and resumes playback.
+    pub fn reset(&mut self) {
+        self.elapsed_ms = 0;
+        self.playing = true;
+    }
+
+    /// Jumps to an absolute elapsed time.
+    pub fn seek(&mut self, elapsed_ms: u64) {
+        self.elapsed_ms = elapsed_ms;
+    }
+
+    /// Advances by `delta_ms` (scaled by the rate) and returns the current
+    /// frame.
+    ///
+    /// Returns `None` for an animation without frames.
+    pub fn tick(&mut self, animation: &Animation, delta_ms: u64) -> Option<PlaybackFrame> {
+        if animation.frames().is_empty() {
+            return None;
+        }
+        if self.playing {
+            let scaled = (delta_ms as f64 * f64::from(self.rate)).round() as u64;
+            self.elapsed_ms = self.elapsed_ms.saturating_add(scaled);
+        }
+        self.status(animation)
+    }
+
+    /// The current playback frame without advancing.
+    #[must_use]
+    pub fn status(&self, animation: &Animation) -> Option<PlaybackFrame> {
+        let count = animation.frames().len();
+        if count == 0 {
+            return None;
+        }
+
+        let duration = animation.duration_ms();
+        let finished = animation.is_finished_at(self.elapsed_ms);
+        let loop_index = self
+            .elapsed_ms
+            .checked_div(duration)
+            .unwrap_or(0)
+            .min(u64::from(u32::MAX)) as u32;
+        let frame_index = if finished {
+            count - 1
+        } else {
+            animation.frame_index_at(self.elapsed_ms).unwrap_or(0)
+        };
+
+        Some(PlaybackFrame {
+            frame_index,
+            loop_index,
+            finished,
+        })
+    }
+
+    /// The current frame, if the animation has frames.
+    #[must_use]
+    pub fn current_frame<'a>(&self, animation: &'a Animation) -> Option<&'a AnimationFrame> {
+        let status = self.status(animation)?;
+        animation.frames().get(status.frame_index)
+    }
+
+    /// Delay of the current frame in milliseconds.
+    #[must_use]
+    pub fn frame_delay_ms(&self, animation: &Animation) -> Option<u16> {
+        self.current_frame(animation).map(AnimationFrame::delay_ms)
+    }
+}
+
 /// Horizontal placement of a media block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -890,5 +1032,79 @@ mod tests {
         assert!(block.validate().is_ok());
         let json = serde_json::to_string(&block).unwrap();
         assert_eq!(serde_json::from_str::<MediaBlock>(&json).unwrap(), block);
+    }
+
+    fn animation() -> Animation {
+        Animation::new(vec![
+            AnimationFrame::new(MediaRef::image("0.png"), 100),
+            AnimationFrame::new(MediaRef::image("1.png"), 100),
+        ])
+    }
+
+    #[test]
+    fn playback_advances_and_tracks_loops() {
+        let animation = animation();
+        let mut playback = AnimationPlayback::new();
+
+        assert_eq!(playback.tick(&animation, 50).unwrap().frame_index, 0);
+        assert_eq!(playback.tick(&animation, 60).unwrap().frame_index, 1);
+
+        let status = playback.tick(&animation, 100).unwrap();
+        assert_eq!(status.frame_index, 0);
+        assert_eq!(status.loop_index, 1);
+        assert!(!status.finished);
+    }
+
+    #[test]
+    fn paused_playback_does_not_advance() {
+        let animation = animation();
+        let mut playback = AnimationPlayback::new();
+        playback.tick(&animation, 150);
+        playback.pause();
+
+        assert!(!playback.is_playing());
+        let status = playback.tick(&animation, 1000).unwrap();
+        assert_eq!(playback.elapsed_ms(), 150);
+        assert_eq!(status.frame_index, 1);
+        playback.play();
+        assert!(playback.is_playing());
+    }
+
+    #[test]
+    fn rate_scales_time() {
+        let animation = animation();
+        let mut playback = AnimationPlayback::new();
+        playback.set_rate(2.0);
+        playback.tick(&animation, 50);
+        assert_eq!(playback.elapsed_ms(), 100);
+
+        playback.set_rate(0.0);
+        assert_eq!(playback.rate(), 2.0);
+    }
+
+    #[test]
+    fn seek_and_finished_state() {
+        let animation = animation().with_loop_count(1);
+        let mut playback = AnimationPlayback::new();
+        playback.seek(250);
+
+        let status = playback.status(&animation).unwrap();
+        assert!(status.finished);
+        assert_eq!(status.frame_index, 1);
+
+        playback.reset();
+        assert_eq!(playback.elapsed_ms(), 0);
+        assert_eq!(playback.current_frame(&animation).unwrap().delay_ms(), 100);
+        assert_eq!(playback.frame_delay_ms(&animation), Some(100));
+    }
+
+    #[test]
+    fn empty_animation_has_no_playback() {
+        let animation = Animation::default();
+        let mut playback = AnimationPlayback::new();
+
+        assert!(playback.tick(&animation, 16).is_none());
+        assert!(playback.status(&animation).is_none());
+        assert!(playback.current_frame(&animation).is_none());
     }
 }

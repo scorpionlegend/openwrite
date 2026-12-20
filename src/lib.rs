@@ -68,8 +68,8 @@ pub use layout::{
     LayoutOptions, LineBox, PositionedGlyph, PositionedRun, Rect,
 };
 pub use media::{
-    Animation, AnimationFrame, AnimationPlayer, MAX_ANIMATION_FRAMES, MediaBlock, MediaKind,
-    MediaRef,
+    Animation, AnimationFrame, AnimationPlayback, AnimationPlayer, MAX_ANIMATION_FRAMES,
+    MediaBlock, MediaKind, MediaRef, PlaybackFrame,
 };
 pub use rendering::{DocumentView, RenderBackend, render};
 pub use serialization::json::{from_json, to_json, to_json_pretty};
