@@ -16,7 +16,7 @@ use eframe::egui;
 
 use openwrite::{
     Block, CharacterFormat, CharacterFormatChange, ClipboardContent, Color, Document, History,
-    KeyboardCommand, LayoutOptions, ListFormat, MediaBlock, MediaRef, Movement,
+    KeyboardCommand, LayoutOptions, ListFormat, ListKind, MediaBlock, MediaRef, Movement,
     ParagraphFormatChange, Position, Selection, TextAlignment, TextShaper, to_html,
 };
 
@@ -39,7 +39,8 @@ struct DemoApp {
     typing: CharacterFormat,
     clipboard: Option<ClipboardContent>,
     shaper: TextShaper,
-    layout_width: f32,
+    dragging: Option<Position>,
+    editing: bool,
 }
 
 impl DemoApp {
@@ -64,7 +65,8 @@ impl DemoApp {
             typing: CharacterFormat::default(),
             clipboard: None,
             shaper: TextShaper::with_system_fonts(),
-            layout_width: 600.0,
+            dragging: None,
+            editing: true,
         }
     }
 
@@ -222,16 +224,22 @@ impl DemoApp {
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Bold").clicked() {
+            if ui.selectable_label(self.typing.bold, "Bold").clicked() {
                 self.toggle_bold();
             }
-            if ui.button("Italic").clicked() {
+            if ui.selectable_label(self.typing.italic, "Italic").clicked() {
                 self.toggle_italic();
             }
-            if ui.button("Underline").clicked() {
+            if ui
+                .selectable_label(self.typing.underline, "Underline")
+                .clicked()
+            {
                 self.toggle_underline();
             }
-            if ui.button("Strike").clicked() {
+            if ui
+                .selectable_label(self.typing.strikethrough, "Strike")
+                .clicked()
+            {
                 self.typing.strikethrough = !self.typing.strikethrough;
                 let value = self.typing.strikethrough;
                 self.apply_character(CharacterFormatChange::Strikethrough(value));
@@ -295,10 +303,15 @@ impl DemoApp {
 
             ui.separator();
             let mut size = self.typing.font_size_pt.unwrap_or(16.0);
-            if ui
-                .add(egui::DragValue::new(&mut size).range(6.0..=96.0).suffix(" pt"))
-                .changed()
-            {
+            let size_response = ui.add(
+                egui::DragValue::new(&mut size)
+                    .range(6.0..=96.0)
+                    .suffix(" pt"),
+            );
+            if size_response.gained_focus() {
+                self.editing = false;
+            }
+            if size_response.changed() {
                 self.typing.font_size_pt = Some(size);
                 self.apply_character(CharacterFormatChange::FontSize(Some(size)));
             }
@@ -313,7 +326,6 @@ impl DemoApp {
 
     fn editor(&mut self, ui: &mut egui::Ui) {
         let width = ui.available_width().max(1.0);
-        self.layout_width = width;
 
         let options = LayoutOptions::new(width).with_font_size_pt(16.0);
         let layout = match self.document.layout(&self.shaper, &options) {
@@ -325,20 +337,37 @@ impl DemoApp {
         };
 
         let height = layout.height().max(24.0);
-        let (rect, response) = ui.allocate_exact_size(
-            egui::vec2(width, height),
-            egui::Sense::click(),
-        );
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click_and_drag());
+
+        let pointer_position = response
+            .interact_pointer_pos()
+            .and_then(|pointer| position_at(&layout, pointer - rect.min));
 
         if response.clicked() {
             response.request_focus();
-            if let Some(pointer) = response.interact_pointer_pos()
-                && let Some(position) = position_at(&layout, pointer - rect.min)
-            {
+            self.editing = true;
+            if let Some(position) = pointer_position {
                 self.selection = Selection::caret(position);
             }
         }
-        if response.has_focus() {
+        if response.drag_started() {
+            response.request_focus();
+            self.editing = true;
+            if let Some(position) = pointer_position {
+                self.dragging = Some(position);
+                self.selection = Selection::caret(position);
+            }
+        }
+        if response.dragged()
+            && let (Some(anchor), Some(position)) = (self.dragging, pointer_position)
+        {
+            self.selection = Selection::new(anchor, position);
+        }
+        if response.drag_stopped() {
+            self.dragging = None;
+        }
+        if self.editing {
             self.handle_input(ui);
         }
 
@@ -361,6 +390,7 @@ impl DemoApp {
     ) {
         let painter = ui.painter();
         let origin = rect.min;
+        let mut counters = [0u32; 10];
 
         for highlight in layout.selection_rects(self.selection) {
             painter.rect_filled(
@@ -375,6 +405,7 @@ impl DemoApp {
 
         for block in layout.blocks() {
             if let Some(media) = &block.media {
+                counters = [0; 10];
                 let media_rect = egui::Rect::from_min_size(
                     origin + egui::vec2(block.rect.x, block.rect.y),
                     egui::vec2(block.rect.width, block.rect.height),
@@ -398,6 +429,31 @@ impl DemoApp {
                 continue;
             };
             let text = paragraph.text();
+
+            if let Some(list) = &paragraph.format().list {
+                let level = usize::from(list.level).min(9);
+                let marker = match list.kind {
+                    ListKind::Bulleted => "•".to_string(),
+                    ListKind::Numbered => {
+                        counters[level] += 1;
+                        format!("{}.", counters[level])
+                    }
+                };
+                for counter in counters.iter_mut().skip(level + 1) {
+                    *counter = 0;
+                }
+                if let Some(line) = block.lines.first() {
+                    painter.text(
+                        origin + egui::vec2(line.rect.x + level as f32 * 18.0, line.baseline),
+                        egui::Align2::LEFT_BOTTOM,
+                        marker,
+                        egui::FontId::proportional(16.0),
+                        egui::Color32::GRAY,
+                    );
+                }
+            } else {
+                counters = [0; 10];
+            }
 
             for line in &block.lines {
                 for run in &line.runs {
@@ -489,16 +545,33 @@ impl eframe::App for DemoApp {
         });
 
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+            let alignment = self
+                .document
+                .paragraph(self.selection.focus().block())
+                .map(|paragraph| paragraph.format().alignment)
+                .unwrap_or(TextAlignment::Left);
+            let flags = [
+                ("B", self.typing.bold),
+                ("I", self.typing.italic),
+                ("U", self.typing.underline),
+                ("S", self.typing.strikethrough),
+            ]
+            .iter()
+            .filter(|(_, enabled)| *enabled)
+            .map(|(name, _)| *name)
+            .collect::<Vec<_>>()
+            .join("");
+
             ui.label(format!(
-                "caret {}:{}   selection {}:{} - {}:{}   width {:.0}pt",
+                "caret {}:{}   selection {}:{} - {}:{}   typing [{flags}]   align {alignment:?}",
                 self.selection.focus().block(),
                 self.selection.focus().offset(),
                 self.selection.start().block(),
                 self.selection.start().offset(),
                 self.selection.end().block(),
                 self.selection.end().offset(),
-                self.layout_width
             ));
+            ui.label("Click and drag to select · Shift+arrows extend · Ctrl+B/I/U format · Ctrl+Z/Y undo/redo");
         });
 
         egui::CentralPanel::default().show(ctx, |ui| {
