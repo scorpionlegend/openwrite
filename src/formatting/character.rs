@@ -101,6 +101,10 @@ pub struct CharacterFormat {
     /// Highlight (background) color behind the text.
     #[serde(skip_serializing_if = "is_none")]
     pub highlight: Option<Color>,
+    /// Hyperlink target. Supported schemes are `http`, `https`, `mailto` and
+    /// `tel`; fragment links starting with `#` are also accepted.
+    #[serde(skip_serializing_if = "is_none")]
+    pub hyperlink: Option<String>,
 }
 
 impl CharacterFormat {
@@ -166,6 +170,15 @@ impl CharacterFormat {
         self
     }
 
+    /// Sets the hyperlink target.
+    ///
+    /// The target is validated by [`CharacterFormat::validate`].
+    #[must_use]
+    pub fn with_hyperlink(mut self, url: impl Into<String>) -> Self {
+        self.hyperlink = Some(url.into());
+        self
+    }
+
     /// Checks that the format contains usable values.
     ///
     /// # Errors
@@ -199,7 +212,43 @@ impl CharacterFormat {
             }
         }
 
+        if let Some(url) = &self.hyperlink {
+            validate_hyperlink(url)?;
+        }
+
         Ok(())
+    }
+}
+
+fn validate_hyperlink(url: &str) -> Result<()> {
+    if url.trim().is_empty() {
+        return Err(Error::InvalidDocument("hyperlink must not be empty".into()));
+    }
+    if url.len() > 4096 {
+        return Err(Error::InvalidDocument(
+            "hyperlink exceeds 4096 bytes".into(),
+        ));
+    }
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(Error::InvalidDocument(
+            "hyperlink must not contain whitespace or control characters".into(),
+        ));
+    }
+    if url.starts_with('#') {
+        return Ok(());
+    }
+
+    match url
+        .split_once(':')
+        .map(|(scheme, _)| scheme.to_ascii_lowercase())
+    {
+        Some(scheme) if matches!(scheme.as_str(), "http" | "https" | "mailto" | "tel") => Ok(()),
+        Some(scheme) => Err(Error::InvalidDocument(format!(
+            "unsupported hyperlink scheme `{scheme}`"
+        ))),
+        None => Err(Error::InvalidDocument(
+            "hyperlink must be absolute or start with `#`".into(),
+        )),
     }
 }
 
@@ -253,5 +302,46 @@ mod tests {
                 .validate()
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn hyperlink_validation_accepts_safe_targets() {
+        for url in [
+            "https://example.com",
+            "http://example.com/path?q=1",
+            "mailto:user@example.com",
+            "tel:+15551234567",
+            "#section-1",
+        ] {
+            assert!(
+                CharacterFormat::default()
+                    .with_hyperlink(url)
+                    .validate()
+                    .is_ok(),
+                "expected {url} to be accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn hyperlink_validation_rejects_unsafe_targets() {
+        for url in [
+            "",
+            "   ",
+            "javascript:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "relative/path",
+            "https://example.com/has space",
+            "https://example.com/\u{0}",
+        ] {
+            assert!(
+                CharacterFormat::default()
+                    .with_hyperlink(url)
+                    .validate()
+                    .is_err(),
+                "expected {url:?} to be rejected"
+            );
+        }
     }
 }

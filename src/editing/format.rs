@@ -7,7 +7,9 @@
 use crate::document::{Document, Inline};
 use crate::editing::{Position, Selection, invalid_position};
 use crate::errors::Result;
-use crate::formatting::{CharacterFormat, Color};
+use crate::formatting::{
+    CharacterFormat, Color, LineSpacing, ListFormat, ParagraphFormat, TextAlignment,
+};
 
 /// A maximal range of text sharing one character format.
 #[derive(Debug, Clone, PartialEq)]
@@ -43,6 +45,8 @@ pub enum CharacterFormatChange {
     Color(Option<Color>),
     /// Set or clear the highlight color.
     Highlight(Option<Color>),
+    /// Set or clear the hyperlink target.
+    Hyperlink(Option<String>),
 }
 
 impl CharacterFormatChange {
@@ -56,6 +60,44 @@ impl CharacterFormatChange {
             Self::FontSize(value) => format.font_size_pt = *value,
             Self::Color(value) => format.color = *value,
             Self::Highlight(value) => format.highlight = *value,
+            Self::Hyperlink(value) => format.hyperlink = value.clone(),
+        }
+    }
+}
+
+/// A single paragraph-format attribute change.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum ParagraphFormatChange {
+    /// Set horizontal alignment.
+    Alignment(TextAlignment),
+    /// Set space above the paragraph, in points.
+    SpaceBeforePt(f32),
+    /// Set space below the paragraph, in points.
+    SpaceAfterPt(f32),
+    /// Set line spacing.
+    LineSpacing(LineSpacing),
+    /// Set left/start indentation, in points.
+    IndentStartPt(f32),
+    /// Set right/end indentation, in points.
+    IndentEndPt(f32),
+    /// Set first-line indentation, in points.
+    FirstLineIndentPt(f32),
+    /// Set or clear list membership.
+    List(Option<ListFormat>),
+}
+
+impl ParagraphFormatChange {
+    fn apply(&self, format: &mut ParagraphFormat) {
+        match self {
+            Self::Alignment(value) => format.alignment = *value,
+            Self::SpaceBeforePt(value) => format.space_before_pt = *value,
+            Self::SpaceAfterPt(value) => format.space_after_pt = *value,
+            Self::LineSpacing(value) => format.line_spacing = *value,
+            Self::IndentStartPt(value) => format.indent_start_pt = *value,
+            Self::IndentEndPt(value) => format.indent_end_pt = *value,
+            Self::FirstLineIndentPt(value) => format.first_line_indent_pt = *value,
+            Self::List(value) => format.list = value.clone(),
         }
     }
 }
@@ -260,12 +302,115 @@ impl Document {
         format.validate()?;
         self.update_character_format(selection, move |current| *current = format.clone())
     }
+
+    /// Clears all character formatting in a selection, including hyperlinks.
+    ///
+    /// # Errors
+    ///
+    /// See [`Document::update_character_format`].
+    pub fn clear_character_format(&mut self, selection: Selection) -> Result<()> {
+        self.set_character_format(selection, CharacterFormat::default())
+    }
+
+    /// Applies a single paragraph-format attribute change.
+    ///
+    /// Formatting applies to every paragraph touched by the selection. A
+    /// collapsed selection applies to the paragraph at the caret. When a
+    /// selection ends exactly at the start of a paragraph, that paragraph is
+    /// not included.
+    ///
+    /// # Errors
+    ///
+    /// See [`Document::update_paragraph_format`].
+    pub fn apply_paragraph_format(
+        &mut self,
+        selection: Selection,
+        change: ParagraphFormatChange,
+    ) -> Result<()> {
+        self.update_paragraph_format(selection, |format| change.apply(format))
+    }
+
+    /// Applies an arbitrary paragraph-format update to a selection.
+    ///
+    /// Every affected paragraph is validated before any of them is modified,
+    /// so an invalid update leaves the document unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::Error::InvalidPosition`] for an invalid selection, or
+    /// [`crate::Error::InvalidDocument`] when the resulting formatting is
+    /// invalid.
+    pub fn update_paragraph_format(
+        &mut self,
+        selection: Selection,
+        update: impl Fn(&mut ParagraphFormat),
+    ) -> Result<()> {
+        let indices = self.formatting_block_indices(selection)?;
+        let mut updates = Vec::with_capacity(indices.len());
+
+        for index in indices {
+            let mut format = self.paragraph(index)?.format().clone();
+            update(&mut format);
+            format.validate()?;
+            updates.push((index, format));
+        }
+
+        for (index, format) in updates {
+            *self.paragraph_mut(index)?.format_mut() = format;
+        }
+        Ok(())
+    }
+
+    /// Replaces the paragraph format of every paragraph touched by a
+    /// selection.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::Error::InvalidDocument`] when `format` is invalid, or
+    /// [`crate::Error::InvalidPosition`] for an invalid selection.
+    pub fn set_paragraph_format(
+        &mut self,
+        selection: Selection,
+        format: ParagraphFormat,
+    ) -> Result<()> {
+        format.validate()?;
+        self.update_paragraph_format(selection, move |current| *current = format.clone())
+    }
+
+    fn formatting_block_indices(&self, selection: Selection) -> Result<Vec<usize>> {
+        let start = selection.start();
+        let end = selection.end();
+
+        if self.is_empty() {
+            return if start == Position::START {
+                Ok(Vec::new())
+            } else {
+                Err(invalid_position(start))
+            };
+        }
+        if !start.is_valid_in(self) {
+            return Err(invalid_position(start));
+        }
+        if !end.is_valid_in(self) {
+            return Err(invalid_position(end));
+        }
+
+        let last = if end.offset() == 0 && end.block() > start.block() {
+            end.block() - 1
+        } else {
+            end.block()
+        };
+        Ok((start.block()..=last).collect())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{CharacterFormat, Document, Paragraph};
+    use crate::{
+        CharacterFormat, Document, LineSpacing, ListFormat, Paragraph, ParagraphFormat,
+        TextAlignment,
+    };
 
     fn document() -> Document {
         let mut document = Document::new();
@@ -453,5 +598,168 @@ mod tests {
                 .is_err()
         );
         assert!(document.format_at(Position::new(9, 0)).is_err());
+    }
+
+    #[test]
+    fn hyperlink_is_a_format_attribute() {
+        let mut document = document();
+        document
+            .apply_character_format(
+                selection((0, 0), (0, 5)),
+                CharacterFormatChange::Hyperlink(Some("https://example.com".into())),
+            )
+            .unwrap();
+
+        assert_eq!(
+            document
+                .format_at(Position::new(0, 0))
+                .unwrap()
+                .hyperlink
+                .as_deref(),
+            Some("https://example.com")
+        );
+
+        document
+            .apply_character_format(
+                selection((0, 0), (0, 5)),
+                CharacterFormatChange::Hyperlink(None),
+            )
+            .unwrap();
+        assert!(
+            document
+                .format_at(Position::new(0, 0))
+                .unwrap()
+                .hyperlink
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn clear_character_format_resets_attributes() {
+        let mut document = document();
+        document
+            .apply_character_format(
+                selection((0, 6), (0, 11)),
+                CharacterFormatChange::Hyperlink(Some("mailto:a@example.com".into())),
+            )
+            .unwrap();
+
+        document
+            .clear_character_format(selection((0, 6), (0, 11)))
+            .unwrap();
+
+        assert_eq!(
+            document.format_at(Position::new(0, 6)).unwrap(),
+            CharacterFormat::default()
+        );
+    }
+
+    #[test]
+    fn paragraph_alignment_applies_to_selection() {
+        let mut document = document();
+        document
+            .apply_paragraph_format(
+                selection((0, 3), (1, 2)),
+                ParagraphFormatChange::Alignment(TextAlignment::Center),
+            )
+            .unwrap();
+
+        assert_eq!(
+            document.paragraph(0).unwrap().format().alignment,
+            TextAlignment::Center
+        );
+        assert_eq!(
+            document.paragraph(1).unwrap().format().alignment,
+            TextAlignment::Center
+        );
+    }
+
+    #[test]
+    fn paragraph_format_at_caret_applies_to_current_paragraph() {
+        let mut document = document();
+        document
+            .apply_paragraph_format(
+                Selection::caret(Position::new(1, 2)),
+                ParagraphFormatChange::SpaceAfterPt(12.0),
+            )
+            .unwrap();
+
+        assert_eq!(document.paragraph(1).unwrap().format().space_after_pt, 12.0);
+        assert_eq!(document.paragraph(0).unwrap().format().space_after_pt, 0.0);
+    }
+
+    #[test]
+    fn paragraph_selection_ending_at_zero_excludes_last_block() {
+        let mut document = document();
+        document
+            .apply_paragraph_format(
+                selection((0, 3), (1, 0)),
+                ParagraphFormatChange::Alignment(TextAlignment::Right),
+            )
+            .unwrap();
+
+        assert_eq!(
+            document.paragraph(0).unwrap().format().alignment,
+            TextAlignment::Right
+        );
+        assert_eq!(
+            document.paragraph(1).unwrap().format().alignment,
+            TextAlignment::Left
+        );
+    }
+
+    #[test]
+    fn paragraph_list_and_spacing_commands() {
+        let mut document = document();
+        let target = selection((0, 0), (0, 1));
+
+        document
+            .apply_paragraph_format(
+                target,
+                ParagraphFormatChange::List(Some(ListFormat::numbered(1, 2))),
+            )
+            .unwrap();
+        document
+            .apply_paragraph_format(
+                target,
+                ParagraphFormatChange::LineSpacing(LineSpacing::Exact(18.0)),
+            )
+            .unwrap();
+        document
+            .apply_paragraph_format(target, ParagraphFormatChange::IndentStartPt(24.0))
+            .unwrap();
+
+        let format = document.paragraph(0).unwrap().format();
+        assert_eq!(format.list, Some(ListFormat::numbered(1, 2)));
+        assert_eq!(format.line_spacing, LineSpacing::Exact(18.0));
+        assert_eq!(format.indent_start_pt, 24.0);
+    }
+
+    #[test]
+    fn invalid_paragraph_update_is_atomic() {
+        let mut document = document();
+        let before = document.clone();
+
+        assert!(
+            document
+                .apply_paragraph_format(
+                    selection((0, 0), (1, 2)),
+                    ParagraphFormatChange::SpaceBeforePt(f32::NAN),
+                )
+                .is_err()
+        );
+        assert_eq!(document, before);
+    }
+
+    #[test]
+    fn set_paragraph_format_replaces_format() {
+        let mut document = document();
+        let format = ParagraphFormat::default().with_alignment(TextAlignment::Justify);
+
+        document
+            .set_paragraph_format(selection((1, 0), (1, 1)), format.clone())
+            .unwrap();
+
+        assert_eq!(document.paragraph(1).unwrap().format(), &format);
     }
 }

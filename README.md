@@ -12,7 +12,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | --- | --- | --- |
 | 1 | Project foundation and core document model | Done |
 | 2 | Text editing, cursor, selection, undo/redo | Done |
-| 3 | Formatting and typography | Planned |
+| 3 | Formatting and typography | In progress |
 | 4 | Document layout and rendering interfaces | Planned |
 | 5 | Images and media | Planned |
 | 6 | HTML import and export | Planned |
@@ -33,13 +33,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Keyboard command layer for typing, Backspace/Delete, paragraph breaks, movement, select-all and clipboard operations
 - Undo/redo with grouped transactions and bounded history
 - Multiple formatting ranges with range introspection and attribute-level updates
+- Formatting commands for every character and paragraph attribute, including validated hyperlinks
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
-- Higher-level formatting commands and typography
-- Font loading, shaping and text layout
+- Typography: font loading, shaping and text layout
 - Rendering backends
 - Images, GIFs and other media
 - HTML import/export
