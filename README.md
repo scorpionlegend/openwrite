@@ -13,7 +13,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 1 | Project foundation and core document model | Done |
 | 2 | Text editing, cursor, selection, undo/redo | Done |
 | 3 | Formatting and typography | Done |
-| 4 | Document layout and rendering interfaces | In progress |
+| 4 | Document layout and rendering interfaces | Done |
 | 5 | Images and media | Planned |
 | 6 | HTML import and export | Planned |
 | 7 | Advanced customization and animation integration | Planned |
@@ -42,12 +42,13 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Headers and footers, background color/image references and decorative borders in document layout
 - GUI-independent display lists (`DocumentLayout::display_list`) with background, border, clipping and positioned text commands
 - Selection and caret geometry (`DocumentLayout::caret_rect`, `selection_rects`)
+- GUI backend interface (`RenderBackend`, `DocumentView`) with Slint integration notes
 - Validation with configurable size and complexity limits
 - Versioned JSON serialization and safe deserialization
 
 ### Not implemented yet
 
-- Rendering backends
+- Concrete GUI backends (Slint adapter)
 - Images, GIFs and other media
 - HTML import/export
 - Document templates and custom stationery
@@ -83,10 +84,12 @@ Run the bundled examples:
 cargo run --example basic_document
 cargo run --example preview
 cargo run --example preview -- --plain
+cargo run --example render_commands
 ```
 
 `preview` renders a sample document in the terminal using ANSI styling, or
-Markdown/HTML-like markers with `--plain`.
+Markdown/HTML-like markers with `--plain`. `render_commands` walks a
+`DocumentView` display list with a console `RenderBackend`.
 
 ## Architecture
 
@@ -95,20 +98,27 @@ OpenWrite/
 ├── Cargo.toml
 ├── README.md
 ├── docs/
-│   └── architecture.md
+│   ├── architecture.md
+│   └── rendering.md
 ├── examples/
-│   └── basic_document.rs
+│   ├── basic_document.rs
+│   ├── preview.rs
+│   └── render_commands.rs
 ├── src/
 │   ├── lib.rs
 │   ├── errors.rs
-│   ├── document/       # Document, Block, Paragraph, Inline, TextRun, Limits
+│   ├── document/       # Document, Block, Paragraph, Inline, TextRun, decorations, limits
+│   ├── editing/        # positions, selections, edits, navigation, clipboard, history, formatting
 │   ├── formatting/     # Character and paragraph formatting data
-│   └── serialization/  # Versioned JSON format
+│   ├── layout/         # block/inline layout, display lists, caret and selection geometry
+│   ├── rendering/      # RenderBackend trait and DocumentView
+│   ├── serialization/  # Versioned JSON format
+│   └── typography/     # fonts, bidi, shaping, fallback, measurement, line breaking
 └── tests/
     └── document_model.rs
 ```
 
-The core engine is GUI-independent. Formatting is stored as data in the document model, and rendering backends (future Slint integration, other desktop frameworks or custom interfaces) consume that data. Planned modules for editing, typography, layout, media, HTML and rendering will be added as their phases are implemented rather than as empty placeholders.
+The core engine is GUI-independent. Formatting is stored as data in the document model, layout produces positioned boxes and display lists, and rendering backends (Slint, other desktop frameworks or custom interfaces) consume those commands. See [docs/rendering.md](docs/rendering.md) for backend integration notes.
 
 See [docs/architecture.md](docs/architecture.md) for design decisions and the rationale behind the document model.
 
