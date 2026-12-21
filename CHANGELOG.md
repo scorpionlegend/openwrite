@@ -43,5 +43,5 @@ contain breaking changes.
 - Optional egui GUI demo, terminal editor demo, property tests and fuzz
   targets.
 
-[0.1.1]: https://github.com/scorpionlegend/openwrite/releases/tag/v0.1.1
+[0.1.1]: https://crates.io/crates/openwrite/0.1.1
 [0.1.0]: https://github.com/scorpionlegend/openwrite/releases/tag/v0.1.0
