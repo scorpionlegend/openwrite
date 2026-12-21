@@ -8,6 +8,7 @@
 mod display_list;
 mod engine;
 mod geometry;
+mod hit_test;
 mod model;
 mod selection_geometry;
 

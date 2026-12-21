@@ -130,4 +130,47 @@ proptest! {
 
         prop_assert_eq!(paragraph.text(), prefix);
     }
+
+    #[test]
+    fn flat_offsets_roundtrip(
+        first in safe_text(40),
+        second in safe_text(40),
+        block in 0usize..2,
+        offset in 0usize..40,
+    ) {
+        let mut document = Document::new();
+        for text in [&first, &second] {
+            let mut paragraph = Paragraph::new();
+            paragraph.push_text(text, CharacterFormat::default()).unwrap();
+            document.push_paragraph(paragraph).unwrap();
+        }
+
+        let paragraph = document.paragraph(block).unwrap();
+        let position = Position::new(block, paragraph.clamp_text_offset(offset));
+        prop_assert_eq!(
+            document.position_at_offset(document.offset_of(position)),
+            position
+        );
+    }
+
+    #[test]
+    fn hit_testing_returns_valid_positions(
+        text in safe_text(80),
+        width in 20.0f32..400.0,
+        x in -500.0f32..500.0,
+        y in -500.0f32..500.0,
+    ) {
+        let shaper = TextShaper::new(FontManager::new());
+        let mut document = Document::new();
+        let mut paragraph = Paragraph::new();
+        paragraph.push_text(&text, CharacterFormat::default()).unwrap();
+        document.push_paragraph(paragraph).unwrap();
+
+        let layout = document.layout(&shaper, &LayoutOptions::new(width)).unwrap();
+        if let Some(position) = layout.position_at(x, y) {
+            let paragraph = document.paragraph(position.block()).unwrap();
+            prop_assert!(position.offset() <= paragraph.text_len_bytes());
+            prop_assert!(paragraph.is_char_boundary(position.offset()));
+        }
+    }
 }

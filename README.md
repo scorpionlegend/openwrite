@@ -19,6 +19,7 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 | 7 | Advanced customization and animation integration | Done |
 | 8 | GUI demonstration application (optional) | Done |
 | 9 | Documentation, testing, optimization, release | Done |
+| 10 | Integration APIs: hit testing, IME composition, editor state | Done |
 
 ### What works today
 
@@ -42,6 +43,12 @@ The project is being built in phases. **Phase 1 is implemented:** the project fo
 - Headers and footers, background color/image references and decorative borders in document layout
 - GUI-independent display lists (`DocumentLayout::display_list`) with background, border, clipping and positioned text commands
 - Selection and caret geometry (`DocumentLayout::caret_rect`, `selection_rects`)
+- Point-to-position hit testing (`DocumentLayout::position_at`) with margin, line-box and bidi visual-order mapping
+- Flat text offset helpers (`Document::offset_of`, `Document::position_at_offset`) consistent with newline-joined plain text
+- IME composition (`Composition`) with a preedit tracked outside the document, underlined preview rendering and atomic commit/cancel
+- `Editor` convenience state bundling a document, selection and history for typing, navigation, formatting, clipboard and undo/redo
+- Clipboard plain-text convenience (`ClipboardContent::to_plain_text`) for OS clipboard round-trips
+- Display lists carry the source text of text runs (`DisplayList::iter_with_source`, `RenderBackend::draw_text`)
 - GUI backend interface (`RenderBackend`, `DocumentView`) with Slint integration notes
 - Media references and block-level media for images, animations, audio, video and embedded objects
 - GIF-style animation metadata (frames, delays, loop count) with a playback cursor
@@ -98,6 +105,26 @@ cargo run --example editor_demo
 Markdown/HTML-like markers with `--plain`. `render_commands` walks a
 `DocumentView` display list with a console `RenderBackend`. `editor_demo` is an
 interactive command-driven rich-text editor (type `/help` inside it).
+
+GUI integrations can use the `Editor` convenience state instead of rebuilding
+document/selection/history orchestration:
+
+```rust
+use openwrite::{CharacterFormat, Document, Editor, LayoutOptions, TextShaper};
+
+fn main() -> openwrite::Result<()> {
+    let mut editor = Editor::new(Document::new());
+    editor.type_text("hello", CharacterFormat::default())?;
+
+    // Layout + hit testing live on the layout, not the GUI toolkit.
+    let shaper = TextShaper::with_system_fonts();
+    let layout = editor.document().layout(&shaper, &LayoutOptions::new(300.0))?;
+    let position = layout.position_at(10.0, 5.0);
+
+    println!("{} {:?}", editor.document().plain_text(), position);
+    Ok(())
+}
+```
 
 The optional GUI demo lives in its own crate so the engine stays GUI-free:
 

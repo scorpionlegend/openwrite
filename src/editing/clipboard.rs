@@ -95,6 +95,17 @@ impl ClipboardContent {
         }
         text
     }
+
+    /// The payload as plain text for an OS clipboard.
+    ///
+    /// This is the same newline-joined text as [`ClipboardContent::plain_text`],
+    /// provided as a convenience so applications can round-trip copy and cut
+    /// results without traversing blocks themselves. Media blocks contribute
+    /// no text.
+    #[must_use]
+    pub fn to_plain_text(&self) -> String {
+        self.plain_text()
+    }
 }
 
 impl Document {
@@ -302,6 +313,19 @@ mod tests {
         let content = ClipboardContent::from_plain_text("").unwrap();
         assert!(content.is_empty());
         assert_eq!(content.plain_text(), "");
+    }
+
+    #[test]
+    fn to_plain_text_roundtrips_copy_output() {
+        let document = document();
+        let content = document
+            .copy_selection(Selection::new(Position::new(0, 6), Position::new(1, 3)))
+            .unwrap();
+        assert_eq!(content.to_plain_text(), "world\nSec");
+        assert_eq!(content.to_plain_text(), content.plain_text());
+
+        let pasted = ClipboardContent::from_plain_text(&content.to_plain_text()).unwrap();
+        assert_eq!(pasted.to_plain_text(), "world\nSec");
     }
 
     #[test]

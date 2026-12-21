@@ -5,6 +5,22 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may
 contain breaking changes.
 
+## [0.1.1] - 2026-12-20
+
+### Added
+
+- Layout hit testing: `DocumentLayout::position_at` maps a point to a logical
+  position respecting margins, line boxes and bidi visual order.
+- IME composition: `Composition` tracks preedit text separately from the
+  document, previews it with an underline, and commits atomically as one undo
+  step.
+- `Editor` convenience state bundling a document, selection and history with
+  typing, navigation, formatting, clipboard, undo/redo and composition methods.
+- Flat offset helpers: `Document::position_at_offset` and `Document::offset_of`.
+- `ClipboardContent::to_plain_text` for OS clipboard round-trips.
+- Display lists retain source text for text runs; `RenderBackend::draw_text`
+  receives it without requiring backends to hold the document.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added
@@ -27,4 +43,5 @@ contain breaking changes.
 - Optional egui GUI demo, terminal editor demo, property tests and fuzz
   targets.
 
+[0.1.1]: https://github.com/scorpionlegend/openwrite/releases/tag/v0.1.1
 [0.1.0]: https://github.com/scorpionlegend/openwrite/releases/tag/v0.1.0

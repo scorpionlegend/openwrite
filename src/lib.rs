@@ -6,15 +6,19 @@
 //!
 //! # Current state
 //!
-//! Phase 1 (project foundation and core document model) is implemented:
+//! The core engine is implemented:
 //!
 //! - [`Document`], [`Block`], [`Paragraph`], [`Inline`] and [`TextRun`]
 //! - character and paragraph formatting data
 //! - structural validation with configurable [`Limits`]
 //! - versioned JSON serialisation
+//! - editing, selections, clipboard, undo/redo and IME composition
+//!   ([`Editor`], [`Composition`])
+//! - typography, layout, hit testing and rendering interfaces
+//! - media blocks and HTML import/export
 //!
-//! Editing, typography, layout, media, HTML and rendering are planned in later
-//! phases. See the project README for the roadmap.
+//! Concrete GUI backends live in the application, not in the engine. See the
+//! project README for the roadmap.
 //!
 //! # Example
 //!
@@ -52,9 +56,9 @@ pub use document::{
     Document, DocumentMetadata, DocumentTemplate, Inline, Limits, Paragraph, TextRun,
 };
 pub use editing::{
-    CharacterFormatChange, ClipboardContent, DEFAULT_HISTORY_LIMIT, FormatRange, History,
-    KeyboardCommand, KeyboardResult, Movement, ParagraphFormatChange, Position, Selection,
-    SelectionDirection,
+    CharacterFormatChange, ClipboardContent, Composition, DEFAULT_HISTORY_LIMIT, Editor,
+    FormatRange, History, KeyboardCommand, KeyboardResult, Movement, ParagraphFormatChange,
+    Position, Selection, SelectionDirection,
 };
 pub use errors::{Error, Result};
 pub use formatting::{

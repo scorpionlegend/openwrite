@@ -62,6 +62,14 @@ pub enum Error {
     #[error("no transaction is in progress")]
     NoActiveTransaction,
 
+    /// No IME composition is active.
+    #[error("no composition is in progress")]
+    NoActiveComposition,
+
+    /// An IME composition is already active.
+    #[error("a composition is already in progress")]
+    CompositionInProgress,
+
     /// JSON (de)serialization failed.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),

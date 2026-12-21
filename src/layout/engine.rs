@@ -168,12 +168,25 @@ impl Document {
             header,
             blocks,
             footer,
+            source_texts(self.header()),
+            source_texts(self.blocks()),
+            source_texts(self.footer()),
             self.background().clone(),
             self.border().cloned(),
             options.width_pt,
             height,
         ))
     }
+}
+
+fn source_texts(blocks: &[Block]) -> Vec<String> {
+    blocks
+        .iter()
+        .map(|block| match block {
+            Block::Paragraph(paragraph) => paragraph.text(),
+            Block::Media(_) => String::new(),
+        })
+        .collect()
 }
 
 fn layout_blocks(

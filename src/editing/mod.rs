@@ -5,7 +5,9 @@
 //! a [`Selection`] pairs two positions to represent a caret or a range.
 
 mod clipboard;
+mod composition;
 mod edit;
+mod editor;
 mod format;
 mod history;
 mod keyboard;
@@ -16,6 +18,8 @@ mod selection;
 use crate::errors::Error;
 
 pub use clipboard::ClipboardContent;
+pub use composition::Composition;
+pub use editor::Editor;
 pub use format::{CharacterFormatChange, FormatRange, ParagraphFormatChange};
 pub use history::{DEFAULT_HISTORY_LIMIT, History};
 pub use keyboard::{KeyboardCommand, KeyboardResult};

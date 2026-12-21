@@ -110,6 +110,144 @@ impl Position {
     }
 }
 
+struct FlatSegment {
+    block: usize,
+    start: usize,
+    end: usize,
+    paragraph: bool,
+}
+
+fn flat_segments(document: &Document) -> Vec<FlatSegment> {
+    let mut segments = Vec::new();
+    let mut flat = 0usize;
+    let mut first = true;
+
+    for (index, block) in document.blocks().iter().enumerate() {
+        let (text, paragraph) = match block {
+            crate::document::Block::Paragraph(paragraph) => (paragraph.text(), true),
+            crate::document::Block::Media(media) => {
+                let Some(text) = media.alternative_text() else {
+                    continue;
+                };
+                (text.to_string(), false)
+            }
+        };
+
+        if !first {
+            flat += 1;
+        }
+        let start = flat;
+        flat += text.len();
+        segments.push(FlatSegment {
+            block: index,
+            start,
+            end: flat,
+            paragraph,
+        });
+        first = false;
+    }
+
+    segments
+}
+
+fn nearest_paragraph(segments: &[FlatSegment], index: usize) -> Position {
+    if let Some(next) = segments[index..].iter().find(|segment| segment.paragraph) {
+        return Position::new(next.block, 0);
+    }
+    if let Some(previous) = segments[..index]
+        .iter()
+        .rev()
+        .find(|segment| segment.paragraph)
+    {
+        return Position::new(previous.block, previous.end - previous.start);
+    }
+    Position::START
+}
+
+impl Document {
+    /// Converts a position to a byte offset in the document's flat text.
+    ///
+    /// The flat text is the document's newline-joined plain text: each
+    /// paragraph contributes its text and media blocks contribute their
+    /// alternative text, with `\n` between contributing blocks (the same
+    /// layout as [`Document::plain_text`]). Offsets are UTF-8 byte offsets.
+    ///
+    /// The position's offset is clamped to its paragraph and rounded down to a
+    /// character boundary. Positions on media blocks map to the start of the
+    /// block's text. Out-of-range blocks map to the end of the flat text.
+    #[must_use]
+    pub fn offset_of(&self, position: Position) -> usize {
+        let mut previous_end = 0;
+
+        for segment in flat_segments(self) {
+            if segment.block == position.block() {
+                if segment.paragraph {
+                    let local = self.paragraph(segment.block).map_or(0, |paragraph| {
+                        paragraph.clamp_text_offset(position.offset())
+                    });
+                    return segment.start + local;
+                }
+                return segment.start;
+            }
+            if segment.block > position.block() {
+                return segment.start;
+            }
+            previous_end = segment.end;
+        }
+
+        previous_end
+    }
+
+    /// Converts a byte offset in the document's flat text to a position.
+    ///
+    /// The flat text is the document's newline-joined plain text (see
+    /// [`Document::offset_of`]). Offsets inside a paragraph map to that
+    /// paragraph, rounded down to a character boundary. Offsets inside media
+    /// alternative text or between blocks map to the nearest paragraph
+    /// position. Offsets past the end map to the end of the last paragraph.
+    ///
+    /// An empty document returns [`Position::START`].
+    #[must_use]
+    pub fn position_at_offset(&self, byte_offset: usize) -> Position {
+        let segments = flat_segments(self);
+        let Some(last) = segments.last() else {
+            return Position::START;
+        };
+        let offset = byte_offset.min(last.end);
+
+        let mut index = 0;
+        for (candidate, segment) in segments.iter().enumerate() {
+            if segment.start <= offset {
+                index = candidate;
+            } else {
+                break;
+            }
+        }
+
+        let segment = &segments[index];
+        if offset < segment.end {
+            return if segment.paragraph {
+                let local = offset - segment.start;
+                let local = self
+                    .paragraph(segment.block)
+                    .map_or(0, |paragraph| paragraph.clamp_text_offset(local));
+                Position::new(segment.block, local)
+            } else {
+                nearest_paragraph(&segments, index)
+            };
+        }
+
+        if segment.paragraph {
+            let len = self
+                .paragraph(segment.block)
+                .map_or(0, |paragraph| paragraph.text_len_bytes());
+            Position::new(segment.block, len)
+        } else {
+            nearest_paragraph(&segments, index)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,5 +322,60 @@ mod tests {
         assert_eq!(Position::end_of(&document), Position::new(1, 5));
         let clamped = Position::new(2, 0).clamp_to(&document);
         assert!(clamped.is_valid_in(&document));
+    }
+
+    #[test]
+    fn flat_offsets_follow_newline_joined_text() {
+        let document = document();
+        assert_eq!(document.plain_text(), "héllo\nworld");
+
+        assert_eq!(document.offset_of(Position::new(0, 0)), 0);
+        assert_eq!(document.offset_of(Position::new(0, 6)), 6);
+        assert_eq!(document.offset_of(Position::new(1, 0)), 7);
+        assert_eq!(document.offset_of(Position::new(1, 5)), 12);
+
+        assert_eq!(document.position_at_offset(0), Position::new(0, 0));
+        assert_eq!(document.position_at_offset(6), Position::new(0, 6));
+        assert_eq!(document.position_at_offset(7), Position::new(1, 0));
+        assert_eq!(document.position_at_offset(12), Position::new(1, 5));
+    }
+
+    #[test]
+    fn flat_offsets_are_utf8_boundary_safe() {
+        let document = document();
+
+        // Offset 2 is inside the two-byte `é`; both directions round down.
+        assert_eq!(document.offset_of(Position::new(0, 2)), 1);
+        assert_eq!(document.position_at_offset(2), Position::new(0, 1));
+
+        // Out-of-range positions and offsets clamp.
+        assert_eq!(document.offset_of(Position::new(0, 99)), 6);
+        assert_eq!(document.position_at_offset(99), Position::new(1, 5));
+    }
+
+    #[test]
+    fn flat_offsets_cross_media_alternative_text() {
+        let mut document = document();
+        let media =
+            crate::MediaBlock::new(crate::MediaRef::image("x.png")).with_alternative_text("img");
+        document
+            .insert_block(1, crate::document::Block::Media(media))
+            .unwrap();
+
+        assert_eq!(document.plain_text(), "héllo\nimg\nworld");
+        assert_eq!(document.offset_of(Position::new(0, 6)), 6);
+        assert_eq!(document.offset_of(Position::new(2, 0)), 11);
+
+        // Offsets inside the media text have no paragraph position, so they
+        // map to the nearest paragraph.
+        assert_eq!(document.position_at_offset(8), Position::new(2, 0));
+    }
+
+    #[test]
+    fn flat_offsets_of_empty_document_are_start() {
+        let document = Document::new();
+        assert_eq!(document.offset_of(Position::START), 0);
+        assert_eq!(document.position_at_offset(0), Position::START);
+        assert_eq!(document.position_at_offset(10), Position::START);
     }
 }

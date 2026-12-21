@@ -14,11 +14,18 @@ use crate::typography::FontFaceId;
 use crate::typography::TextDirection;
 
 /// The laid-out form of a document.
+///
+/// Layout also keeps the source text of every paragraph it laid out, aligned
+/// with the corresponding block boxes. This lets display lists carry the text
+/// of each drawn run and lets backends render without holding the document.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct DocumentLayout {
     header: Vec<BlockBox>,
     blocks: Vec<BlockBox>,
     footer: Vec<BlockBox>,
+    header_text: Vec<String>,
+    block_text: Vec<String>,
+    footer_text: Vec<String>,
     background: Background,
     border: Option<Border>,
     width: f32,
@@ -26,10 +33,14 @@ pub struct DocumentLayout {
 }
 
 impl DocumentLayout {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         header: Vec<BlockBox>,
         blocks: Vec<BlockBox>,
         footer: Vec<BlockBox>,
+        header_text: Vec<String>,
+        block_text: Vec<String>,
+        footer_text: Vec<String>,
         background: Background,
         border: Option<Border>,
         width: f32,
@@ -39,6 +50,9 @@ impl DocumentLayout {
             header,
             blocks,
             footer,
+            header_text,
+            block_text,
+            footer_text,
             background,
             border,
             width,
@@ -93,6 +107,27 @@ impl DocumentLayout {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.blocks.is_empty()
+    }
+
+    /// Source text of a body paragraph block.
+    ///
+    /// Returns `None` when `index` does not name a body block. Media blocks
+    /// have no text and return `Some("")`.
+    #[must_use]
+    pub fn block_text(&self, index: usize) -> Option<&str> {
+        self.block_text.get(index).map(String::as_str)
+    }
+
+    pub(crate) fn header_text(&self) -> &[String] {
+        &self.header_text
+    }
+
+    pub(crate) fn body_text(&self) -> &[String] {
+        &self.block_text
+    }
+
+    pub(crate) fn footer_text(&self) -> &[String] {
+        &self.footer_text
     }
 }
 

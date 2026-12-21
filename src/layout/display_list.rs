@@ -14,17 +14,28 @@ use crate::media::{Animation, MediaRef};
 use crate::typography::FontFaceId;
 
 /// An ordered list of painting commands.
+///
+/// Text commands may carry the source text of the run they draw, aligned with
+/// [`DisplayList::commands`]. Use [`DisplayList::iter_with_source`] to walk
+/// commands and text together.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct DisplayList {
     commands: Vec<DisplayCommand>,
+    sources: Vec<Option<String>>,
     width: f32,
     height: f32,
 }
 
 impl DisplayList {
-    pub(crate) fn new(commands: Vec<DisplayCommand>, width: f32, height: f32) -> Self {
+    pub(crate) fn new(
+        commands: Vec<DisplayCommand>,
+        sources: Vec<Option<String>>,
+        width: f32,
+        height: f32,
+    ) -> Self {
         Self {
             commands,
+            sources,
             width,
             height,
         }
@@ -34,6 +45,26 @@ impl DisplayList {
     #[must_use]
     pub fn commands(&self) -> &[DisplayCommand] {
         &self.commands
+    }
+
+    /// Source text of the text command at `index`, if it has any.
+    ///
+    /// Non-text commands and text runs whose source is unknown return `None`.
+    #[must_use]
+    pub fn source_text(&self, index: usize) -> Option<&str> {
+        self.sources.get(index).and_then(Option::as_deref)
+    }
+
+    /// Iterates commands together with their source text.
+    ///
+    /// The second item is `Some` for text commands whose source run is known,
+    /// and `None` for other commands.
+    pub fn iter_with_source(
+        &self,
+    ) -> impl ExactSizeIterator<Item = (&DisplayCommand, Option<&str>)> {
+        self.commands
+            .iter()
+            .zip(self.sources.iter().map(Option::as_deref))
     }
 
     /// Width of the painted area in points.
@@ -160,9 +191,11 @@ impl DocumentLayout {
     pub fn display_list(&self) -> DisplayList {
         let page = Rect::new(0.0, 0.0, self.width(), self.height());
         let mut commands = Vec::new();
+        let mut sources = Vec::new();
 
         if let Some(color) = self.background().color {
             commands.push(DisplayCommand::FillRect { rect: page, color });
+            sources.push(None);
         }
         if let Some(source) = &self.background().image {
             commands.push(DisplayCommand::DrawBackgroundImage {
@@ -172,6 +205,7 @@ impl DocumentLayout {
                 size: self.background().size,
                 position: self.background().position,
             });
+            sources.push(None);
         }
         if let Some(border) = self.border() {
             commands.push(DisplayCommand::DrawBorder {
@@ -180,6 +214,7 @@ impl DocumentLayout {
                 color: border.color,
                 style: border.style,
             });
+            sources.push(None);
         }
 
         let content = match self.border() {
@@ -195,22 +230,30 @@ impl DocumentLayout {
             None => page,
         };
         commands.push(DisplayCommand::PushClip { rect: content });
+        sources.push(None);
 
-        for block in self
-            .header()
-            .iter()
-            .chain(self.blocks())
-            .chain(self.footer())
-        {
-            push_block(&mut commands, block);
+        for (blocks, texts) in [
+            (self.header(), self.header_text()),
+            (self.blocks(), self.body_text()),
+            (self.footer(), self.footer_text()),
+        ] {
+            for block in blocks {
+                push_block(&mut commands, &mut sources, block, texts);
+            }
         }
 
         commands.push(DisplayCommand::PopClip);
-        DisplayList::new(commands, self.width(), self.height())
+        sources.push(None);
+        DisplayList::new(commands, sources, self.width(), self.height())
     }
 }
 
-fn push_block(commands: &mut Vec<DisplayCommand>, block: &BlockBox) {
+fn push_block(
+    commands: &mut Vec<DisplayCommand>,
+    sources: &mut Vec<Option<String>>,
+    block: &BlockBox,
+    texts: &[String],
+) {
     if let Some(block_media) = &block.media {
         commands.push(DisplayCommand::DrawMedia {
             rect: block.rect,
@@ -218,14 +261,20 @@ fn push_block(commands: &mut Vec<DisplayCommand>, block: &BlockBox) {
             animation: block_media.animation().cloned(),
             alternative_text: block_media.alternative_text().map(str::to_string),
         });
+        sources.push(None);
         return;
     }
 
+    let text = texts.get(block.block_index).map_or("", String::as_str);
     for line in &block.lines {
         for run in &line.runs {
             if run.glyphs.is_empty() {
                 continue;
             }
+            let source = text
+                .get(run.text_range.clone())
+                .filter(|slice| !slice.is_empty())
+                .map(str::to_string);
             commands.push(DisplayCommand::DrawText(DisplayText {
                 font: run.font,
                 size_pt: run.size_pt,
@@ -246,6 +295,7 @@ fn push_block(commands: &mut Vec<DisplayCommand>, block: &BlockBox) {
                     })
                     .collect(),
             }));
+            sources.push(source);
         }
     }
 }
@@ -382,6 +432,13 @@ mod tests {
         assert_eq!(text.hyperlink.as_deref(), Some("https://example.com"));
         assert!(text.size_pt > 0.0);
         assert!(!text.glyphs.is_empty());
+
+        let (_, source) = list
+            .iter_with_source()
+            .find(|(command, _)| matches!(command, DisplayCommand::DrawText(_)))
+            .expect("text command");
+        assert_eq!(source, Some("link"));
+        assert_eq!(list.source_text(0), None);
     }
 
     #[test]
